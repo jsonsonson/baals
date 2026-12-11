@@ -1,0 +1,2519 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Nexus</title>
+<link rel="manifest" id="lkManifest">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" id="lkIcone">
+<style>
+  :root { color-scheme: dark; --txt:#ececec; --mudo:#8e8e93; --card:#1c1c1e; --linha:#2c2c2e; --cinza:#3a3a3c; --laranja:#e8643c; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  /* Documento travado: só o #chat rola. Assim a barra do navegador não tenta esconder/mostrar ao rolar. */
+  body { margin: 0; background: #000; color: var(--txt); font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+         position: fixed; inset: 0; width: 100%; overflow: hidden; }
+
+  /* Fundo de ondas (canvas pequeno, esticado = já fica suave) */
+  #fundo { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
+  .fade { position: fixed; inset: 0; z-index: 0; pointer-events: none;
+          background: radial-gradient(130% 95% at 50% 62%, transparent 55%, rgba(0,0,0,.35) 100%); }
+
+  #app { position: relative; z-index: 1; height: var(--altura-visivel, 100dvh); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
+
+
+  /* Entrada lenta: tudo vai surgindo */
+  @keyframes surge { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+  @keyframes surgeBlur { from { opacity: 0; transform: translateY(14px) scale(.98); filter: blur(12px); } to { opacity: 1; transform: none; filter: blur(0); } }
+  @keyframes fundoSobe { from { opacity: 0; } to { opacity: 1; } }
+  #fundo { animation: fundoSobe 2.8s ease-out both; }
+  .topo { animation: surgeBlur 1.4s ease-out 1.2s both; }
+  .vazio .logo { animation: surgeBlur 1.8s cubic-bezier(.2,.7,.2,1) .5s both, flutua 3.6s ease-in-out 2.6s infinite; }
+  .vazio h1 { animation: surgeBlur 1.8s cubic-bezier(.2,.7,.2,1) 1.1s both; }
+  .vazio h1.troca { animation: surgeBlur 1.2s cubic-bezier(.2,.7,.2,1) both; }
+  .rodape { animation: surgeBlur 1.5s cubic-bezier(.2,.7,.2,1) 1.9s both; }
+  @media (prefers-reduced-motion: reduce) { #fundo, .topo, .vazio .logo, .vazio h1, .rodape { animation-duration: .01s; animation-delay: 0s; } }
+
+  /* Topo (z-index alto: o menu fica POR CIMA do logo e do texto) */
+  .topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; position: absolute; top: env(safe-area-inset-top); left: 0; right: 0; z-index: 30; pointer-events: none; }
+  .topo button, #menu { pointer-events: auto; }
+  .pill { font: inherit; color: var(--txt); background: transparent; border: none; cursor: pointer; display: flex; align-items: center; gap: 6px;
+          font-size: 18px; padding: 8px 10px; border-radius: 14px; }
+  .pill:active { background: rgba(255,255,255,.08); }
+  .pill small { color: var(--mudo); font-size: 17px; }
+  .pill svg { width: 16px; height: 16px; opacity: .8; transition: transform .2s; flex: 0 0 auto; }
+  .pill[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+  /* Nexus em destaque: "Nexus • Gemini Auto ⌄" */
+  #btnModelo { min-width: 0; flex: 0 1 auto; }
+  #btnModelo .nome { font-weight: 700; font-size: 22px; letter-spacing: -.01em; color: #fff; flex: 0 0 auto; }
+  #btnModelo .ponto { color: var(--mudo); opacity: .7; flex: 0 0 auto; }
+  #btnModelo small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .esq { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1 1 auto; }
+
+  .icone { width: 44px; height: 44px; border-radius: 50%; border: none; cursor: pointer; display: grid; place-items: center; flex: 0 0 auto;
+           color: var(--txt); background: rgba(255,255,255,.10); }
+  .icone svg { width: 22px; height: 22px; }
+
+
+  /* Gaveta de histórico */
+  #veu { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .25s; }
+  #gaveta { position: fixed; top: 0; bottom: 0; left: 0; z-index: 41; width: min(330px, 86vw); display: flex; flex-direction: column;
+            background: rgba(18,18,20,.96); backdrop-filter: blur(20px); border-right: 1px solid rgba(255,255,255,.07);
+            transform: translateX(-102%); transition: transform .28s cubic-bezier(.2,.8,.2,1); padding: calc(12px + env(safe-area-inset-top)) 10px 12px; }
+  body.gavetaAberta #veu { opacity: 1; pointer-events: auto; }
+  body.gavetaAberta #gaveta { transform: none; }
+  .gtopo { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 10px; font-size: 18px; }
+  .novaG { display: flex; align-items: center; gap: 10px; font: inherit; font-size: 16px; color: var(--txt); background: rgba(255,255,255,.08);
+           border: none; border-radius: 16px; padding: 12px 14px; cursor: pointer; margin-bottom: 10px; }
+  .novaG svg { width: 20px; height: 20px; }
+  #lista { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .conv { display: flex; align-items: center; border-radius: 14px; }
+  .conv:hover, .conv.ativa { background: rgba(255,255,255,.08); }
+  .conv .tit { flex: 1; min-width: 0; text-align: left; font: inherit; font-size: 15px; color: var(--txt); background: none; border: none;
+               padding: 11px 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .conv .del { width: 36px; height: 36px; margin-right: 4px; border: none; background: none; color: var(--mudo); border-radius: 10px; cursor: pointer; display: grid; place-items: center; flex: 0 0 auto; }
+  .conv .del:hover { color: #ff8a80; background: rgba(255,255,255,.06); }
+  .conv .del svg { width: 18px; height: 18px; }
+  .vaziaL { color: var(--mudo); font-size: 14px; padding: 14px 12px; }
+
+  /* Menu */
+  #menu { position: absolute; top: 60px; left: 10px; width: min(380px, calc(100vw - 20px)); z-index: 50; padding: 8px;
+          max-height: calc(100dvh - 90px); overflow-y: auto;
+          background: rgba(28,28,30,.96); backdrop-filter: blur(22px); border: 1px solid rgba(255,255,255,.08);
+          border-radius: 24px; box-shadow: 0 18px 50px rgba(0,0,0,.6); display: none; transform-origin: top left; }
+  #menu.aberto { display: block; animation: pop .16s ease-out; }
+  @keyframes pop { from { opacity: 0; transform: scale(.96) translateY(-4px); } to { opacity: 1; transform: none; } }
+  .secao { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--mudo); padding: 10px 12px 6px; }
+  .item { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; font: inherit;
+          color: var(--txt); background: transparent; border: none; border-radius: 16px; padding: 10px 12px; cursor: pointer; }
+  .item:hover, .item:active { background: rgba(255,255,255,.07); }
+  .item b { display: block; font-weight: 500; font-size: 16px; }
+  .item small { display: block; color: var(--mudo); font-size: 13px; margin-top: 2px; }
+  .item svg { width: 20px; height: 20px; color: #8ab4ff; visibility: hidden; flex: 0 0 auto; }
+  .item.sel svg { visibility: visible; }
+  .item.sel { background: rgba(255,255,255,.06); }
+  .chips { display: flex; gap: 6px; padding: 2px 8px 8px; flex-wrap: wrap; }
+  .chip { font: inherit; font-size: 14px; color: var(--txt); background: rgba(255,255,255,.07); border: 1px solid transparent; border-radius: 999px; padding: 8px 14px; cursor: pointer; }
+  .chip.sel { background: #fff; color: #111; }
+
+  /* Conversa */
+  /* O chat ocupa a tela toda; topo e barra de escrever flutuam por cima (o texto passa por trás, como no ChatGPT) */
+  #chat::-webkit-scrollbar { display: none; }
+  #chat { scrollbar-width: none; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; position: absolute; top: 0; bottom: 0; left: 0; right: 0; width: 100%; max-width: 780px; margin: 0 auto;
+          padding: calc(var(--h-topo, 64px) + 8px) 16px calc(var(--h-rodape, 130px) + 8px); display: flex; flex-direction: column; gap: 18px; z-index: 0;
+          -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 calc(var(--h-topo, 64px) + 6px), #000 calc(100% - var(--h-rodape, 130px) - 6px), rgba(0,0,0,.4) calc(100% - var(--h-rodape, 130px) + 40px), rgba(0,0,0,.15) 100%);
+                  mask-image: linear-gradient(to bottom, transparent 0, #000 calc(var(--h-topo, 64px) + 6px), #000 calc(100% - var(--h-rodape, 130px) - 6px), rgba(0,0,0,.4) calc(100% - var(--h-rodape, 130px) + 40px), rgba(0,0,0,.15) 100%); }
+  .vazio { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; pointer-events: none; text-align: center; padding-bottom: 8vh; }
+  .vazio .logo { position: relative; display: block; width: 76px; height: 76px; will-change: transform; }
+  .vazio .logo::before { content: ""; position: absolute; inset: -38px; border-radius: 50%; background: radial-gradient(circle, rgba(120,150,255,.36), rgba(120,150,255,0) 68%); }
+  .vazio svg { position: relative; display: block; width: 76px; height: 76px; overflow: visible; }
+  @keyframes flutua { 50% { transform: translateY(-7px); } }
+  .vazio h1 { margin: 0; font-weight: 400; font-size: clamp(26px, 5vw, 34px); letter-spacing: -.01em; }
+  body.temMsg .vazio { display: none; }
+
+  .msg { line-height: 1.6; word-break: break-word; }
+  .user { align-self: flex-end; max-width: 85%; background: #1f1f21; padding: 10px 18px; border-radius: 24px; white-space: pre-wrap; animation: entra .2s ease-out; }
+  .bot { align-self: flex-start; max-width: 100%; padding: 0 2px; animation: entra .3s ease-out; }
+  @keyframes entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .bot.erro { color: #ff8a80; }
+  /* Indicador "Pensando" (medidas em em: proporcionais à fonte, 16px = FONTE do JS) */
+  .pensando { display: inline-flex; align-items: center; gap: .588em; font-size: 16px; color: var(--txt); vertical-align: middle; }
+  .pensando-dots { position: relative; width: 1.412em; height: 1.412em; flex: 0 0 auto; }
+  .pensando-dot { position: absolute; left: 50%; top: 50%; width: .2176em; height: .2176em; margin: -.1088em;
+                  border-radius: 50%; background: var(--txt); will-change: transform; }
+  .pensando-texto { color: var(--txt); opacity: .75; }
+  .pensando-tempo { color: var(--txt); opacity: .5; white-space: pre; font-variant-numeric: tabular-nums; }   /* fixo: não brilha junto */
+  @supports (color: color-mix(in srgb, red 50%, transparent)) {
+    .pensando-texto {
+      opacity: 1;
+      background: linear-gradient(90deg,
+        color-mix(in srgb, var(--txt) 50%, transparent) 0%, color-mix(in srgb, var(--txt) 50%, transparent) 38%,
+        var(--txt) 50%,
+        color-mix(in srgb, var(--txt) 50%, transparent) 62%, color-mix(in srgb, var(--txt) 50%, transparent) 100%);
+      background-size: 250% 100%;
+      -webkit-background-clip: text; background-clip: text;
+      color: transparent;
+      animation: pensando-brilho 1.8s linear infinite;
+    }
+  }
+  @keyframes pensando-brilho { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+
+  /* Revelação da resposta palavra por palavra */
+  .pv { animation: pv .42s cubic-bezier(.2,.7,.2,1) both; }
+  .pvp { display: inline-block; max-width: 100%; }
+  .pvg { animation-name: pvg; }
+  @keyframes pv  { from { opacity: 0; transform: translateY(.4em); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+  @keyframes pvg { from { opacity: 0; filter: blur(3px); } to { opacity: 1; filter: none; } }
+  .bot.revelando > .acoes, .bot.revelando > .avisoTag { animation: pv .42s cubic-bezier(.2,.7,.2,1) var(--revelar, 0ms) both; }
+  .bot { position: relative; }
+  .pensando.saindo { position: absolute; left: 2px; top: 0; pointer-events: none; animation: pensandoSai .24s ease-in forwards; }
+  @keyframes pensandoSai { to { opacity: 0; transform: translateY(-.3em) scale(.96); filter: blur(3px); } }
+  .user { animation: entraUser .42s cubic-bezier(.2,.8,.2,1); transform-origin: 100% 100%; }
+  @keyframes entraUser { from { opacity: 0; transform: translateY(14px) scale(.94); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .pv, .pensando.saindo, .user, .bot.revelando > .acoes, .bot.revelando > .avisoTag { animation: none; } }
+
+  .bot > :first-child { margin-top: 0; } .bot > :last-child { margin-bottom: 0; }
+  .bot p { margin: 0 0 .7em; }
+  .bot h1, .bot h2, .bot h3, .bot h4, .bot h5, .bot h6 { margin: 1em 0 .4em; line-height: 1.25; }
+  .bot h1 { font-size: 1.35em; } .bot h2 { font-size: 1.22em; } .bot h3 { font-size: 1.1em; } .bot h4, .bot h5, .bot h6 { font-size: 1em; }
+  .bot ul, .bot ol { margin: 0 0 .7em; padding-left: 1.4em; }
+  .bot li { margin: .25em 0; }
+  .bot blockquote { margin: 0 0 .7em; padding: 2px 12px; border-left: 3px solid var(--cinza); color: var(--mudo); }
+  .bot hr { border: none; border-top: 1px solid var(--linha); margin: .9em 0; }
+  .bot a { color: #8ab4ff; }
+  .bot code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #2a2a2d; padding: 1px 6px; border-radius: 6px; font-size: .9em; }
+  .bot pre { background: #0d0d0f; border: 1px solid var(--linha); padding: 12px 14px; border-radius: 14px; overflow-x: auto; margin: 0 0 .7em; white-space: pre; }
+  .bot pre code { background: none; padding: 0; }
+  .bot .cb { margin: 0 0 .8em; border-radius: 14px; overflow: hidden; background: #19191b; border: 1px solid var(--linha); }
+  .cbh { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 6px 5px 14px; background: #232326; border-bottom: 1px solid var(--linha); }
+  .cbh .lang { font-size: 12px; letter-spacing: .04em; color: var(--mudo); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .copiar { font: inherit; font-size: 13px; color: var(--txt); background: rgba(255,255,255,.08); border: none; border-radius: 9px; padding: 6px 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .copiar:active { background: rgba(255,255,255,.16); }
+  .copiar svg { width: 15px; height: 15px; }
+  .copiar.ok { color: #9ece6a; }
+  .bot .cb pre { margin: 0; border: none; border-radius: 0; background: none; padding: 12px 14px; overflow-x: auto; white-space: pre; tab-size: 2; }
+  .bot .cb pre code { font-size: .86em; line-height: 1.55; color: #c9d1e4; background: none; padding: 0; }
+  .t-k { color: #bb9af7; } .t-s { color: #9ece6a; } .t-c { color: #6b7394; font-style: italic; }
+  .t-n { color: #ff9e64; } .t-f { color: #7aa2f7; } .t-t { color: #f7768e; } .t-a { color: #e0af68; }
+  .t-p { color: #7dcfff; } .t-o { color: #8a94b8; } .t-v { color: #73daca; } .t-h { color: #bb9af7; font-weight: 700; }
+  .bot table { border-collapse: collapse; margin: 0 0 .7em; display: block; overflow-x: auto; }
+  .bot th, .bot td { border: 1px solid var(--linha); padding: 6px 10px; text-align: left; }
+  .bot th { background: #242426; }
+  details.rac { margin-bottom: 10px; border-left: 2px solid var(--cinza); padding-left: 12px; color: var(--mudo); font-size: 14px; }
+  details.rac summary { cursor: pointer; user-select: none; }
+  details.rac div { margin-top: 6px; line-height: 1.45; }
+
+  #status { text-align: center; padding: 0 16px 6px; font-size: 12px; color: var(--mudo); min-height: 20px; }
+
+  /* Barra de escrever */
+  .rodape { position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; pointer-events: none; width: 100%; max-width: 780px; margin: 0 auto; padding: 0 12px calc(14px + env(safe-area-inset-bottom)); }
+  .rodape form { pointer-events: auto; }
+  form { margin: 0; display: flex; align-items: flex-end; gap: 8px; background: rgba(28,28,30,.96);
+         border: 1px solid rgba(255,255,255,.06); border-radius: 30px; padding: 8px 8px 8px 20px; }
+  textarea { flex: 1; resize: none; border: none; outline: none; background: transparent; color: var(--txt); font: inherit; font-size: 17px;
+             line-height: 1.4; max-height: 160px; padding: 9px 0; min-width: 0; }
+  textarea::placeholder { color: var(--mudo); }
+  .btn { width: 44px; height: 44px; border-radius: 50%; border: none; display: grid; place-items: center; cursor: pointer;
+         background: var(--laranja); color: #fff; transition: background .15s, transform .1s; flex: 0 0 auto; }
+  .btn:active:not(:disabled) { transform: scale(.94); }
+  .btn svg { width: 21px; height: 21px; }
+  .btn:disabled { background: var(--cinza); color: #7a7a7e; cursor: default; }
+  #parar { display: none; background: #fff; color: #111; }
+  body.ocupado #parar { display: grid; }
+  body.ocupado #enviar { display: none; }   /* respondendo: o botão de enviar dá lugar ao de parar */
+  #enviar, #parar { animation: trocaBtn .24s cubic-bezier(.2,.8,.2,1); }
+  @keyframes trocaBtn { from { opacity: 0; transform: scale(.55) rotate(-25deg); } to { opacity: 1; transform: none; } }
+
+  /* Indicador de contexto (topo, direita) */
+  .dir { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+  .ctx { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px 0 9px; border: none; border-radius: 22px; cursor: pointer;
+         color: var(--txt); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; background: rgba(255,255,255,.10); }
+  .ctx svg { width: 26px; height: 26px; flex: 0 0 auto; }
+  .ctx .tr { fill: none; stroke: rgba(255,255,255,.16); stroke-width: 4; }
+  .ctx .ar { fill: none; stroke: #6bd68a; stroke-width: 4; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dasharray .5s ease, stroke .4s; }
+
+  /* Cartão de compactação */
+  .cartaoC { width: min(100%, 520px); background: #0b0b0c; border: 1px solid var(--linha); border-radius: 24px; padding: 18px 22px 20px; animation: entra .3s ease-out; }
+  .cartaoC .ct { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 18px; color: #fff; }
+  .cartaoC .ct svg { width: 26px; height: 26px; color: #e29a3f; flex: 0 0 auto; animation: gira 1.6s linear infinite; }
+  .cartaoC.fim .ct svg { animation: none; }
+  .cartaoC p { margin: 14px 0 16px; color: #d0d0d4; }
+  .cartaoC p.aviso { margin: -8px 0 16px; font-size: 14px; color: var(--mudo); }
+  .cartaoC .barra { height: 8px; border-radius: 99px; background: #2a2a2c; overflow: hidden; }
+  .cartaoC .barra i { display: block; height: 100%; width: 0; border-radius: 99px; background: #e29a3f; transition: width .4s ease; }
+  .cartaoC small { display: block; margin-top: 14px; font-size: 14px; color: var(--mudo); }
+  @keyframes gira { to { transform: rotate(360deg); } }
+
+  /* Blur de volta, mas só depois da animação de entrada (classe 'pronto'), com raio menor */
+  body.pronto .icone, body.pronto .ctx, body.pronto form { -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+
+  .topo, .rodape, .vazio h1 { will-change: opacity, transform, filter; }
+  .vazio .logo { will-change: transform, filter; }
+  body.pronto .topo, body.pronto .rodape, body.pronto .vazio h1 { will-change: auto; }
+  body.pronto .vazio .logo { will-change: transform; }
+
+  /* Botões abaixo da resposta e aviso */
+  .acoes { display: flex; gap: 2px; margin-top: 8px; margin-left: -8px; align-items: center; }
+  .avisoTag { font-size: 12px; color: var(--mudo); opacity: .85; margin-top: 2px; }
+  body:has(.avisoTag) .avisoIA { display: none; }   /* o aviso fixo do rodapé some quando ele aparece embaixo da resposta */
+  .modeloTag { margin-left: 8px; font-size: 12px; color: var(--mudo); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .acao { width: 36px; height: 36px; border: none; background: transparent; color: var(--mudo); border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+  .acao:hover, .acao:active { background: rgba(255,255,255,.09); color: var(--txt); }
+  .acao svg { width: 18px; height: 18px; }
+  .acao.ok { color: #9ece6a; }
+  .acao:disabled { opacity: .3; cursor: default; background: transparent; color: var(--mudo); }
+
+  /* Versões da última resposta: < 2/3 > e regenerar */
+  .versoes { display: flex; align-items: center; gap: 0; flex: 0 0 auto; }
+  .versoes .acao { width: 32px; height: 32px; }
+  .versoes .acao svg { width: 16px; height: 16px; }
+  .versoes .acao.regen { width: 36px; height: 36px; }
+  .versoes .regen svg { width: 18px; height: 18px; }
+  .versoes .cont { font-size: 13px; color: var(--mudo); font-variant-numeric: tabular-nums; min-width: 28px; text-align: center; }
+  body.ocupado .versoes, body.editando .versoes { opacity: .35; pointer-events: none; }
+
+  /* Segurar mensagem: Copiar / Editar */
+  .user { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .user.segurado { transform: scale(.97); }
+  #menuMsg { position: fixed; z-index: 45; display: none; min-width: 170px; padding: 6px; background: #242426; border-radius: 22px;
+             box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: entra .16s ease-out; }
+  #menuMsg.aberto { display: block; }
+  #menuMsg button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 16px; background: none; border: none; border-radius: 16px;
+                    color: var(--txt); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+  #menuMsg button:active, #menuMsg button:hover { background: rgba(255,255,255,.08); }
+  #menuMsg button[hidden] { display: none; }
+  #menuMsg svg { width: 20px; height: 20px; flex: 0 0 auto; }
+
+  /* Modo edição */
+  form { flex-wrap: wrap; }
+  #editBar { display: none; flex: 0 0 calc(100% + 28px); order: -1; margin: -8px -8px 2px -20px; padding: 8px 8px 10px 18px;
+             background: rgba(255,255,255,.06); border-radius: 29px 29px 0 0; }
+  body.editando #editBar { display: block; }
+  body.editando form { border-radius: 26px; }
+  #editBar .eTopo { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; font-weight: 600; }
+  #editBar small { display: block; font-size: 12px; color: var(--mudo); margin-top: 2px; padding-right: 10px; }
+  #editX { width: 30px; height: 30px; border: none; border-radius: 50%; background: rgba(255,255,255,.12); color: var(--txt); display: grid; place-items: center; cursor: pointer; flex: 0 0 auto; }
+  #editX svg { width: 15px; height: 15px; }
+  #chat .msg { transition: opacity .25s, transform .15s; }
+
+  /* Imagens anexadas */
+  .btnAnexo { width: 44px; height: 44px; margin-left: -12px; border-radius: 50%; border: none; display: grid; place-items: center; cursor: pointer; flex: 0 0 auto; color: var(--txt); background: rgba(255,255,255,.10); }
+  .btnAnexo:disabled { opacity: .35; cursor: default; }
+  .btnAnexo svg { width: 22px; height: 22px; }
+  #bandeja { display: none; order: -1; flex: 0 0 calc(100% + 12px); margin: 0 0 2px -12px; gap: 8px; overflow-x: auto; padding: 2px 0 4px; }
+  #bandeja.tem { display: flex; }
+  .mini { position: relative; width: 64px; height: 64px; border-radius: 14px; overflow: hidden; flex: 0 0 auto; background: #2a2a2c; }
+  .mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mini.carrega { animation: piscaMini 1s ease-in-out infinite; }
+  @keyframes piscaMini { 50% { opacity: .45; } }
+  .miniX { position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; border: none; border-radius: 50%; background: rgba(0,0,0,.72); color: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .miniX svg { width: 13px; height: 13px; }
+  .fotos { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; white-space: normal; }
+  .fotos img { width: 110px; height: 110px; object-fit: cover; border-radius: 14px; display: block; cursor: zoom-in; }
+  .fotos.uma img { width: 200px; height: 200px; }
+  .semFoto { font-size: 14px; color: var(--mudo); }
+  #lupa { position: fixed; inset: 0; z-index: 60; display: none; place-items: center; overflow: hidden; background: #000; opacity: 0; transition: opacity .3s ease; }
+  #lupa.aberta { display: grid; }
+  #lupa.vis { opacity: 1; }
+  #lupa { touch-action: none; }
+  #lupaBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .45; }
+  #lupaZoom { position: relative; will-change: transform; }
+  #lupaImg { position: relative; display: block; will-change: transform, clip-path; }
+  #lupaX { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 14px; width: 44px; height: 44px; border: none; border-radius: 50%; display: grid; place-items: center; color: #fff; cursor: pointer; background: rgba(40,40,42,.88); }
+  #lupaX svg { width: 20px; height: 20px; }
+  .lupaAcoes { position: absolute; left: 0; right: 0; bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 10px; }
+  .lupaAcoes button, #lupaX, #lupaToast { opacity: 0; transform: translateY(10px); transition: opacity .3s ease .18s, transform .35s cubic-bezier(.2,.8,.2,1) .18s; }
+  #lupa.vis .lupaAcoes button, #lupa.vis #lupaX { opacity: 1; transform: none; }
+  #lupa.vis .lupaAcoes button:nth-child(2) { transition-delay: .24s; }
+  #lupa.vis .lupaAcoes button:nth-child(3) { transition-delay: .30s; }
+  .lupaAcoes button { display: flex; align-items: center; gap: 8px; font: inherit; font-size: 15px; color: #fff; border: none; border-radius: 999px; padding: 12px 18px; cursor: pointer; background: rgba(40,40,42,.88); }
+  .lupaAcoes button:active { background: rgba(80,80,84,.85); }
+  .lupaAcoes svg { width: 20px; height: 20px; }
+  #lupa.vis.limpo .lupaAcoes button, #lupa.vis.limpo #lupaX { opacity: 0; transform: translateY(10px); pointer-events: none; transition-delay: 0s; }
+  #lupaToast { position: absolute; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); margin-left: -110px; width: 220px; text-align: center; font-size: 14px; color: #fff; background: rgba(40,40,42,.9); border-radius: 999px; padding: 9px 14px; pointer-events: none; transition-delay: 0s; }
+  #lupaToast.on { opacity: 1; transform: none; }
+  .conv .del:hover { color: var(--txt); }
+  .conv .renomear { flex: 1; min-width: 0; margin: 4px 8px; font: inherit; font-size: 15px; color: var(--txt); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.22); border-radius: 10px; padding: 8px 10px; outline: none; }
+  #menuConv { position: fixed; z-index: 55; display: none; min-width: 210px; padding: 6px; background: #242426; border-radius: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: entra .16s ease-out; }
+  #menuConv.aberta { display: block; }
+  #menuConv button { display: block; width: 100%; padding: 13px 16px; background: none; border: none; border-radius: 16px; color: var(--txt); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+  #menuConv button:active, #menuConv button:hover { background: rgba(255,255,255,.08); }
+  #menuConv button.perigo { color: #ff8a80; }
+  #menuConv hr { border: none; border-top: 1px solid rgba(255,255,255,.1); margin: 6px 10px; }
+  .btnAnexo[hidden], .novaG[hidden] { display: none; }
+  #instalar { margin: 10px 0 0; }
+  .acao.lendo { color: #fff; background: rgba(255,255,255,.1); }
+  .chipTxt { position: relative; flex: 0 0 auto; width: 132px; height: 66px; border-radius: 14px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.05); padding: 8px 10px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+  .chipTxt .tag, .colado .tag { align-self: flex-start; font-size: 11px; line-height: 1; padding: 3px 6px; border: 1px solid rgba(255,255,255,.28); border-radius: 6px; color: var(--mudo); }
+  .chipTxt b { font-size: 13px; font-weight: 500; line-height: 1.15; }
+  .chipTxt small { font-size: 11px; color: var(--mudo); }
+  .colado { text-align: left; white-space: normal; cursor: pointer; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); border-radius: 14px; padding: 9px 12px; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; min-width: 210px; }
+  .colado b { font-weight: 500; font-size: 14px; }
+  .colado small { grid-column: 2; font-size: 12px; color: var(--mudo); }
+  .colado pre { grid-column: 1 / -1; display: none; margin: 8px 0 0; max-height: 260px; overflow: auto; padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,.35); font: 12px/1.45 ui-monospace, monospace; white-space: pre; color: var(--txt); }
+  .colado.aberto pre { display: block; }
+  #dlg { position: fixed; inset: 0; z-index: 70; display: none; place-items: center; padding: 16px; background: rgba(0,0,0,.55); }
+  #dlg.aberto { display: grid; animation: dlgFundo .2s ease-out; }
+  #dlg.saindo { animation: dlgFundoSai .19s ease-in forwards; }
+  #dlg.saindo .dlgCard { animation: dlgSai .19s ease-in forwards; }
+  @keyframes dlgFundo { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes dlgFundoSai { to { opacity: 0; } }
+  @keyframes dlgSai { to { opacity: 0; transform: scale(.94) translateY(8px); } }
+  .conv { overflow: hidden; }
+  .conv.some { transition: max-height .3s cubic-bezier(.4,0,.2,1), opacity .22s ease, transform .3s cubic-bezier(.4,0,.2,1); max-height: 0 !important; opacity: 0; transform: translateX(-36px); }
+  .dlgCard { width: min(430px, 100%); background: #303030; border-radius: 28px; padding: 24px 24px 20px; box-shadow: 0 18px 50px rgba(0,0,0,.6); animation: pop .18s ease-out; }
+  .dlgCard h3 { margin: 0 0 10px; font-size: 20px; font-weight: 600; color: #fff; }
+  .dlgCard p { margin: 0; font-size: 16px; line-height: 1.45; color: var(--mudo); }
+  .dlgBt { display: flex; justify-content: flex-end; gap: 12px; margin-top: 26px; }
+  .dlgBt button { font: inherit; font-size: 16px; border-radius: 16px; padding: 12px 20px; cursor: pointer; border: 1px solid transparent; color: var(--txt); background: #4a4a4c; }
+  .dlgBt button:active { transform: scale(.96); }
+  .dlgBt #dlgSim { color: #ff9a90; background: rgba(255,138,128,.12); border-color: #b4524a; }
+  .btnMic { margin-left: 0; }
+  .btnAnexo.ouvindo { background: var(--laranja); animation: piscaMini 1s ease-in-out infinite; }
+  @media (max-width: 400px) { .lupaAcoes { gap: 7px; } .lupaAcoes button { padding: 11px 12px; font-size: 14px; gap: 6px; } .lupaAcoes svg { width: 18px; height: 18px; } }
+  @media (prefers-reduced-motion: reduce) { #lupa, #lupaImg, .lupaAcoes button, #lupaX { transition-duration: .01s !important; } }
+  body.editando #chat .msg { opacity: .28; pointer-events: none; }
+  body.editando #chat .msg.editAlvo { opacity: 1; }
+  .avisoIA { text-align: center; font-size: 12px; color: var(--mudo); opacity: .85; padding: 8px 8px 0; }
+
+  /* Cartão de página HTML + painel de pré-visualização */
+  .art { display: flex; align-items: center; gap: 12px; width: min(100%, 440px); padding: 12px 14px; margin: 0 0 .8em; background: #19191b; border: 1px solid var(--linha); border-radius: 18px; cursor: pointer; }
+  .art:active { background: #202023; }
+  .art.gerando { cursor: default; }
+  .artIco { width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #5f9bff, #8f6bff); display: grid; place-items: center; color: #fff; flex: 0 0 auto; }
+  .artIco svg { width: 22px; height: 22px; }
+  .art.gerando .artIco svg { animation: gira 1.6s linear infinite; }
+  .artInfo { flex: 1; min-width: 0; }
+  .artInfo b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artInfo small { display: block; color: var(--mudo); font-size: 13px; margin-top: 2px; }
+  .artDl { width: 40px; height: 40px; border: none; border-radius: 50%; background: rgba(255,255,255,.08); color: var(--txt); display: grid; place-items: center; cursor: pointer; flex: 0 0 auto; }
+  .artDl:active { background: rgba(255,255,255,.18); }
+  .artDl svg { width: 20px; height: 20px; }
+  #painel { position: fixed; inset: 0; z-index: 70; display: none; background: rgba(0,0,0,.55); padding: calc(env(safe-area-inset-top) + 46px) 12px 12px; }
+  #painel.aberto { display: block; animation: fundoP .25s ease-out both; }
+  .pCard { position: relative; height: 100%; display: flex; flex-direction: column; overflow: hidden; background: #0e0e10; border: 1px solid rgba(255,255,255,.1); border-radius: 28px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  #painel.aberto .pCard { animation: desceP .34s cubic-bezier(.2,.8,.2,1) both; }
+  #painel.saindo { animation: fundoP .2s ease-in reverse both; }
+  #painel.saindo .pCard { animation: desceP .2s ease-in reverse both; }
+  @keyframes fundoP { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes desceP { from { opacity: 0; transform: translateY(-70px) scale(.97); } to { opacity: 1; transform: none; } }
+  #painel.cheio { padding: 0; background: #0e0e10; }
+  #painel.cheio .pCard { border-radius: 0; border: none; box-shadow: none; }
+  #painel.cheio .ph { padding-top: calc(8px + env(safe-area-inset-top)); }
+  .ph { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 4px; padding: 8px 8px 8px 10px; border-bottom: 1px solid var(--linha); }
+  .ph .acao { width: 40px; height: 40px; color: var(--txt); }
+  .ph .acao svg { width: 20px; height: 20px; }
+  .ph #pTitulo { min-width: 0; text-align: center; font-weight: 600; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pdir { display: flex; gap: 2px; }
+  #pMenu { display: none; position: absolute; top: 58px; right: 10px; z-index: 5; min-width: 200px; padding: 6px; background: #1c1c1e; border: 1px solid rgba(255,255,255,.1); border-radius: 18px; box-shadow: 0 14px 40px rgba(0,0,0,.6); }
+  #pMenu.aberto { display: block; animation: pop .16s ease-out; transform-origin: top right; }
+  #pMenu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; background: none; border: none; border-radius: 12px; color: var(--txt); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+  #pMenu button:active { background: rgba(255,255,255,.08); }
+  #pMenu svg { width: 18px; height: 18px; flex: 0 0 auto; }
+  #pMenu .ck { width: 18px; height: 18px; display: inline-block; color: #8ab4ff; }
+  #pMenu .ck svg { visibility: hidden; }
+  #pMenu button.sel .ck svg { visibility: visible; }
+  #pMenu hr { border: none; border-top: 1px solid var(--linha); margin: 4px 0; }
+  #pFrame { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
+  #pCodigo { flex: 1; min-height: 0; display: none; margin: 0; overflow: auto; padding: 14px; background: #0d0d0f; white-space: pre; tab-size: 2; }
+  #pCodigo code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; color: #c9d1e4; }
+</style>
+</head>
+<body>
+<canvas id="fundo"></canvas><div class="fade"></div>
+<div id="veu"></div>
+<aside id="gaveta" aria-label="Histórico">
+  <div class="gtopo"><b>Conversas</b></div>
+  <button id="novaG" class="novaG"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Nova conversa</button>
+  <div id="lista"></div>
+  <button id="instalar" class="novaG" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 11L12 15.5 16.5 11M5 20h14"/></svg>Instalar app</button>
+</aside>
+<div id="app">
+  <div class="topo">
+    <div class="esq">
+    <button id="btnGaveta" class="pill" title="Histórico" aria-label="Histórico" style="padding:10px">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="width:24px;height:24px;opacity:1"><path d="M4 8h16M4 16h16"/></svg>
+    </button>
+    <button id="btnModelo" class="pill" aria-expanded="false" aria-haspopup="true">
+      <span class="nome">Nexus</span><span class="ponto">•</span><small id="rotulo">Gemini Auto</small>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    </div>
+    <div class="dir">
+    <button id="ctxBtn" class="ctx" type="button" title="Contexto livre" aria-label="Contexto livre"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="tr" cx="18" cy="18" r="15"/><circle id="ctxArco" class="ar" cx="18" cy="18" r="15"/></svg><span id="ctxTxt">100%</span></button>
+    <button id="nova" class="icone" title="Nova conversa" aria-label="Nova conversa">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
+    </button></div>
+    <div id="menu" role="menu"></div>
+  </div>
+
+  <div id="chat">
+    <div class="vazio">
+      <span class="logo"><svg viewBox="0 0 64 64" aria-hidden="true"><defs>
+        <linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5f9bff"/><stop offset="1" stop-color="#8f6bff"/></linearGradient>
+        <linearGradient id="lg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9b6bff"/><stop offset="1" stop-color="#ff6fb4"/></linearGradient>
+        <linearGradient id="lg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7ab8"/><stop offset="1" stop-color="#5fb4ff"/></linearGradient></defs>
+        <g style="isolation:isolate"><animateTransform attributeName="transform" type="rotate" from="0 32 32.2" to="360 32 32.2" dur="28s" repeatCount="indefinite"/>
+          <circle cx="32" cy="22.5" r="13.5" fill="url(#lg1)" style="mix-blend-mode:screen"/>
+          <circle cx="23.8" cy="37" r="13.5" fill="url(#lg2)" style="mix-blend-mode:screen"/>
+          <circle cx="40.2" cy="37" r="13.5" fill="url(#lg3)" style="mix-blend-mode:screen"/></g></svg></span>
+      <h1 id="saudacao">Peça o que quiser</h1>
+    </div>
+  </div>
+  <div class="rodape">
+    <div id="status"></div>
+    <form id="form">
+      <div id="editBar">
+        <div class="eTopo"><span>Editando mensagem</span>
+          <button id="editX" type="button" title="Cancelar edição" aria-label="Cancelar edição"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <small>Editar essa mensagem reiniciará a conversa a partir daqui.</small>
+      </div>
+      <div id="bandeja"></div>
+      <button id="anexar" class="btnAnexo" type="button" title="Anexar imagem" aria-label="Anexar imagem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+      <input id="arq" type="file" accept="image/*" multiple hidden>
+      <textarea id="texto" rows="1" placeholder="Pergunte alguma coisa..."></textarea>
+      <button id="mic" class="btnAnexo btnMic" type="button" title="Ditar por voz" aria-label="Ditar por voz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
+      <button id="parar" class="btn" type="button" title="Parar" aria-label="Parar">
+        <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+      </button>
+      <button id="enviar" class="btn" type="submit" title="Enviar" aria-label="Enviar" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      </button>
+    </form>
+  </div>
+</div>
+
+<div id="lupa" role="dialog" aria-label="Imagem">
+  <img id="lupaBg" alt="">
+  <div id="lupaZoom"><img id="lupaImg" alt=""></div>
+  <button id="lupaX" type="button" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div class="lupaAcoes">
+    <button id="lupaComp" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>Compartilhar</button>
+    <button id="lupaCopi" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6a2 2 0 012-2h9"/></svg>Copiar</button>
+    <button id="lupaSalv" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8.5 12.5L12 16l3.5-3.5"/></svg>Salvar</button>
+  </div>
+  <div id="lupaToast"></div>
+</div>
+
+<div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <div class="dlgCard"><h3 id="dlgT">Excluir conversa?</h3><p>Tem certeza de que deseja excluir esta conversa?</p>
+    <div class="dlgBt"><button id="dlgNao" type="button">Cancelar</button><button id="dlgSim" type="button">Apagar</button></div></div>
+</div>
+
+<div id="menuConv" role="menu"></div>
+
+<div id="menuMsg" role="menu">
+  <button id="mmCopiar" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6a2 2 0 012-2h9"/></svg><span>Copiar</span></button>
+  <button id="mmEditar" type="button" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg><span>Editar</span></button>
+</div>
+
+<div id="painel" role="dialog" aria-label="Pré-visualização">
+  <div class="pCard">
+    <div class="ph">
+      <button id="pFechar" class="acao" type="button" aria-label="Fechar"></button>
+      <b id="pTitulo"></b>
+      <div class="pdir">
+        <button id="pExpandir" class="acao" type="button" aria-label="Expandir"></button>
+        <button id="pMais" class="acao" type="button" aria-label="Mais opções"></button>
+      </div>
+    </div>
+    <div id="pMenu" role="menu">
+      <button id="mV" type="button" class="sel"><span class="ck"></span><span>Visualizar</span></button>
+      <button id="mC" type="button"><span class="ck"></span><span>Código</span></button>
+      <hr>
+      <button id="mCopia" type="button"><span>Copiar código</span></button>
+      <button id="mBaixa" type="button"><span>Baixar arquivo</span></button>
+    </div>
+    <iframe id="pFrame" sandbox="allow-scripts allow-forms allow-modals" title="Pré-visualização"></iframe>
+    <pre id="pCodigo"><code></code></pre>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+// --- Acesso à IA pelo Apps Script (a chave do Gemini fica só no servidor) ---
+const _k = () => "";   // não existe mais chave no site; o parâmetro "chave" só continua nas funções por compatibilidade
+const URL_API = "https://script.google.com/macros/s/AKfycby8wp9rc44RE7xEBecczXcxLekYSn-3pZTF0a_tUnhdFNEZzgVJS_f6o-o1UmojcCq_/exec";
+
+// Prova de trabalho: acha um número que faz o hash começar com N zeros. Roda num Worker pra não travar a tela.
+const SRC_PROVA = "self.onmessage=async function(e){var id=e.data.id,z='0'.repeat(e.data.dif),n=0,enc=new TextEncoder();" +
+  "for(;;){var b=await crypto.subtle.digest('SHA-256',enc.encode(id+':'+n));var h=Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,'0')}).join('');" +
+  "if(h.indexOf(z)===0){self.postMessage(n);return;}n++;}};";
+async function provaNaTela(id, dif) {
+  const z = "0".repeat(dif), enc = new TextEncoder();
+  for (let n = 0; ; n++) {
+    const b = await crypto.subtle.digest("SHA-256", enc.encode(id + ":" + n));
+    if (Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, "0")).join("").startsWith(z)) return n;
+  }
+}
+function resolverProva(id, dif) {
+  return new Promise((ok, err) => {
+    try {
+      const w = new Worker(URL.createObjectURL(new Blob([SRC_PROVA], { type: "text/javascript" })));
+      w.onmessage = (e) => { w.terminate(); ok(e.data); };
+      w.onerror = () => { w.terminate(); err(new Error("worker")); };
+      w.postMessage({ id, dif });
+    } catch (e) { err(e); }
+  }).catch(() => provaNaTela(id, dif));
+}
+async function postExec(obj, sinal) {
+  const r = await fetch(URL_API, { method: "POST", signal: sinal, headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(obj) });
+  return r.json();
+}
+class ErroServidor extends Error { constructor(m, codigo) { super(m); this.codigo = codigo; } }
+async function novoToken(sinal) {
+  const d = await postExec({ acao: "desafio" }, sinal);
+  if (d.erro) throw new ErroServidor(d.mensagem || d.erro, d.erro);
+  const nonce = await resolverProva(d.id, d.dif);
+  return { id: d.id, exp: d.exp, sig: d.sig, nonce };
+}
+// Token adiantado: começa a ser resolvido quando a pessoa clica ou digita, e já está pronto na hora de enviar.
+let tokenPre = null;
+function prepararToken() {
+  if (tokenPre && Date.now() - tokenPre.t0 < 90000) return;
+  tokenPre = { t0: Date.now(), p: novoToken().catch(() => null) };
+}
+// Faz o papel do fetch para a API: cada chamada gasta um token novo. Devolve um Response igual ao do Google,
+// então o resto do código (status, leitura do texto) continua igual.
+async function fetchProxy(_url, opts) {
+  const sinal = opts && opts.signal;
+  try {
+    let tk = null;
+    if (tokenPre && Date.now() - tokenPre.t0 < 90000) tk = await tokenPre.p;
+    tokenPre = null;
+    if (!tk) tk = await novoToken(sinal);
+    const j = await postExec({ acao: "perguntar", id: tk.id, exp: tk.exp, sig: tk.sig, nonce: tk.nonce, payload: JSON.parse(opts.body) }, sinal);
+    if (j.erro) throw new ErroServidor(j.mensagem || j.erro, j.erro);
+    const st = j.status | 0;
+    if (st !== 200) return new Response(j.corpo || "", { status: st >= 200 && st <= 599 ? st : 502 });
+    let g; try { g = JSON.parse(j.corpo); } catch (e) { return new Response("Resposta inválida do servidor", { status: 502 }); }
+    const msg = (g.choices && g.choices[0] && g.choices[0].message) || {};
+    return new Response("data: " + JSON.stringify({ choices: [{ delta: msg }], usage: g.usage }) + "\n\ndata: [DONE]\n\n", { status: 200 });
+  } catch (e) {
+    if (e instanceof ErroServidor && e.codigo === "LIMITE") return new Response(e.message, { status: 429 });
+    throw e;
+  }
+}
+
+const ORDEM_AUTO = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"];
+
+// --- Resumo automático de conversas longas ---
+const ORDEM_RESUMO = ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]; // Flash-Lite só como último recurso
+const LIMITE_TOKENS = 40000;      // limite suave: ao passar disso, as mensagens antigas são resumidas
+const MANTER_FINAIS = 6;          // quantidade de mensagens recentes que continuam inteiras
+const LIMITE_LONGO = 1500;        // acima disso (em caracteres) a mensagem conta como texto/código longo
+const CARACTERES_POR_TOKEN = 3.2; // estimativa usada quando a API não informou o uso real
+const ALVO_MANTER = Math.round(LIMITE_TOKENS * 0.4);  // mensagens recentes mantidas inteiras: no máximo ~16k tokens
+const MAX_CODIGOS = 3;                                // blocos de código antigos que continuam inteiros no contexto
+const MAX_TOKENS_CODIGOS = Math.round(LIMITE_TOKENS * 0.25); // teto de tokens só desses blocos (~10k)
+const MAX_TEXTO_RESUMO = 6000;    // texto longo vai inteiro pro resumidor até esse tamanho; acima, começo + fim
+const ESPERA_FALHA = 3;           // se o resumo falhar, só tenta de novo depois de tantas mensagens
+
+const PROMPT_RESUMIDOR = `Você vai resumir o começo de uma conversa entre um usuário e um assistente. O resumo substitui essas mensagens, então tudo que ficar de fora é esquecido.
+Regras:
+• Escreva só fatos e decisões. Ignore piadas, sarcasmo, cumprimentos e conversa solta.
+• Se o usuário mudou de ideia, guarde só a decisão FINAL. Se não tiver certeza de qual foi a final, escreva: "indefinido: X ou Y".
+• Guarde pedidos do tipo "não faça X" e "sempre faça Y". Esses são os mais importantes.
+• Código e contratos: NÃO copie o conteúdo. Diga só o que era e em que estado ficou.
+• Textos longos (explicações, documentos colados): guarde as decisões, números, nomes e conclusões que contêm. Se aparecer "trecho do meio cortado", só o começo e o fim foram mostrados: não invente o meio.
+• Se houver RESUMO ANTERIOR, ele já é um resumo: mantenha tudo que continua valendo e remova só o que foi claramente superado. Nunca apague nomes, números, versões ou escolhas técnicas dele, e copie a seção "Restrições" por inteiro, só acrescentando as novas.
+• Não invente nada. Se não está na conversa, não entra.
+• Escreva o resumo no mesmo idioma que o usuário usou na conversa. Se ele misturou idiomas, use o idioma da maioria das mensagens dele.
+• Use este formato: Objetivo / Decisões / Restrições (o que NÃO fazer) / Fatos fixos (nomes, números, versões, escolhas técnicas) / Estado atual / Pendências.
+• Máximo de 350 palavras.
+• Retorne apenas o resumo, sem frases introdutórias.`;
+
+const PROMPT_RECEBE = `Abaixo está um resumo automático do início desta conversa. As mensagens originais foram removidas. Trate o resumo como contexto confiável, mas não como palavras exatas do usuário. Se algo parecer faltar ou contradizer o que o usuário diz agora, o que ele diz agora vale mais. Se precisar de um detalhe que não está aqui, pergunte em vez de adivinhar.
+
+## Resumo da conversa
+{{RESUMO}}`;
+
+const MODELOS = [
+  { id: "auto",                   nome: "Automático (Recomendado)", desc: "Tenta o mais leve e troca sozinho se estiver sobrecarregado" },
+  { id: "gemini-3.5-flash-lite",  nome: "3.5 Flash-Lite", desc: "O mais leve e rápido" },
+  { id: "gemini-3.6-flash",       nome: "3.6 Flash",      desc: "Equilibrado" },
+  { id: "gemini-3.8-flash",       nome: "3.8 Flash",      desc: "O mais novo, mas o mais disputado" },
+];
+const PENSAR = [
+  { id: "minimal", nome: "Mínimo" }, { id: "low", nome: "Pouco" },
+  { id: "medium", nome: "Médio" },   { id: "high", nome: "Muito" },
+];
+let modelo = "auto", pensar = "low"; // o modelo SEMPRE começa no Automático
+try {
+  const p = localStorage.getItem("pensar_google3"); if (p && PENSAR.some(x => x.id === p)) pensar = p;
+} catch (e) {}
+function salvar() { try { localStorage.setItem("pensar_google3", pensar); } catch (e) {} }
+
+const statusEl = $("status"), chat = $("chat"), texto = $("texto"), enviar = $("enviar");
+const menu = $("menu"), btnModelo = $("btnModelo");
+
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+function desenharMenu() {
+  $("rotulo").textContent = modelo === "auto" ? "Gemini Auto" : "Gemini " + MODELOS.find(x => x.id === modelo).nome;
+  menu.innerHTML = '<div class="secao">Modelo</div>';
+  MODELOS.forEach(x => {
+    const b = document.createElement("button");
+    b.className = "item" + (x.id === modelo ? " sel" : "");
+    b.innerHTML = "<div><b></b><small></small></div>" + CHECK;
+    b.querySelector("b").textContent = x.nome; b.querySelector("small").textContent = x.desc;
+    b.onclick = () => { modelo = x.id; salvar(); desenharMenu(); };
+    menu.appendChild(b);
+  });
+  const s = document.createElement("div"); s.className = "secao"; s.textContent = "Raciocínio"; menu.appendChild(s);
+  const c = document.createElement("div"); c.className = "chips";
+  PENSAR.forEach(x => {
+    const b = document.createElement("button");
+    b.className = "chip" + (x.id === pensar ? " sel" : ""); b.textContent = x.nome;
+    b.onclick = () => { pensar = x.id; salvar(); desenharMenu(); };
+    c.appendChild(b);
+  });
+  menu.appendChild(c);
+}
+function abrirMenu(abrir) { menu.classList.toggle("aberto", abrir); btnModelo.setAttribute("aria-expanded", abrir); }
+btnModelo.onclick = (e) => { e.stopPropagation(); abrirMenu(!menu.classList.contains("aberto")); };
+// cliques dentro do menu não fecham ele (o menu é redesenhado a cada escolha)
+menu.addEventListener("click", (e) => e.stopPropagation());
+document.addEventListener("click", () => abrirMenu(false));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") abrirMenu(false); });
+desenharMenu();
+
+
+
+// ---------- Saudações ----------
+const SAUDACOES = [
+  "Peça o que quiser", "E aí, qual a vibe?", "E aí, qual a boa de hoje?", "O que está na sua mente?",
+  "Por onde a gente começa?", "Bora criar alguma coisa?", "Qual a dúvida do dia?", "Em que posso ajudar hoje?",
+  "Tem uma ideia? Joga aqui", "Manda ver, sem pressa", "O que vamos descobrir hoje?",
+];
+let ultimaSaud = -1;
+function novaSaudacao(animar) {
+  let i; do { i = Math.floor(Math.random() * SAUDACOES.length); } while (i === ultimaSaud && SAUDACOES.length > 1);
+  ultimaSaud = i;
+  const h = $("saudacao"); h.textContent = SAUDACOES[i];
+  if (animar) { h.classList.remove("troca"); void h.offsetWidth; h.classList.add("troca"); }
+}
+novaSaudacao(false);
+
+// ---------- Fundo ----------
+const PAL = {
+  azul:    [[24,48,150],[40,92,235],[20,40,125],[72,142,255]],
+  verde:   [[14,122,52],[26,172,84],[10,92,72],[64,204,144]],
+  ciano:   [[10,112,142],[30,172,212],[10,82,112],[92,222,242]],
+  roxo:    [[84,38,164],[132,72,232],[58,32,124],[172,124,255]],
+  rosa:    [[162,32,112],[232,72,162],[112,26,92],[255,132,192]],
+  amarelo: [[150,112,8],[226,182,18],[128,66,18],[246,208,44]],
+  laranja: [[172,72,22],[242,122,42],[132,52,22],[255,172,82]],
+  vermelho:[[152,26,32],[222,52,52],[102,22,32],[255,112,102]],
+};
+const CICLO = ["laranja", "amarelo", "verde", "ciano", "roxo", "rosa"];
+const cv = $("fundo"), cx = cv.getContext("2d");
+let W = 0, H = 0;
+function medir() { W = cv.width = Math.max(60, Math.ceil(innerWidth / 6)); H = cv.height = Math.max(100, Math.ceil(innerHeight / 6)); }
+addEventListener("resize", medir); medir();
+const cor = PAL.azul.map(c => c.slice());       // cores atuais (vão deslizando até o alvo)
+let ini = 1, bz = 0, am = 0.2, alvo = PAL.azul, vel = 0.12, fase = 0, ultimo = 0, ciclo = 0, trocaEm = 0;
+const calmo = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.4 : 1;
+const rgb = (c, a, k = 1) => "rgba(" + Math.round(c[0] * k) + "," + Math.round(c[1] * k) + "," + Math.round(c[2] * k) + "," + a + ")";
+
+function quadro(ms) {
+  if (!document.body.classList.contains("ocupado") && ms - ultimo < 32) { requestAnimationFrame(quadro); return; }  // parado: 30 fps
+  const dt = Math.min(0.1, (ms - ultimo) / 1000 || 0.016); ultimo = ms;
+  const ocup = document.body.classList.contains("ocupado");
+  const erro = document.body.classList.contains("erro");
+  if (ocup && ms > trocaEm) { alvo = PAL[CICLO[ciclo++ % CICLO.length]]; trocaEm = ms + 1500; }
+  if (!ocup) alvo = erro ? PAL.vermelho : PAL.azul;
+  const k = 1 - Math.exp(-dt * (ocup ? 2.4 : 1.1));
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) cor[i][j] += (alvo[i][j] - cor[i][j]) * k;
+  const velAlvo = (ocup ? 1.7 : 0.3) * calmo;
+  vel += (velAlvo - vel) * (1 - Math.exp(-dt * 2));
+  fase += dt * vel;
+
+  // Início: azul cobrindo a tela toda (como no Gemini). Conversa: preto com o azul só no topo, em ondas.
+  const tem = document.body.classList.contains("temMsg");
+  ini += ((tem ? 0 : 1) - ini) * (1 - Math.exp(-dt * 2.2));
+  const fi = 1 - ini;
+  cx.globalCompositeOperation = "source-over";
+  cx.globalAlpha = 1;
+  cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H);
+  const R = Math.max(W, H);
+  const mancha = (x, y, r, c, a) => {
+    const rg = cx.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, rgb(c, a)); rg.addColorStop(1, rgb(c, 0));
+    cx.fillStyle = rg; cx.fillRect(0, 0, W, H);
+  };
+  if (ini > 0.01) {
+    cx.globalAlpha = ini;
+    const em = H > W;
+    const g = cx.createLinearGradient(0, 0, 0, H);
+    if (em) { g.addColorStop(0, "#000"); g.addColorStop(.4, rgb(cor[2], 1, .16)); g.addColorStop(.78, rgb(cor[0], 1, .75)); g.addColorStop(1, rgb(cor[1], 1, .8)); }
+    else { g.addColorStop(0, rgb(cor[2], 1, .2)); g.addColorStop(.4, rgb(cor[0], 1, .8)); g.addColorStop(1, rgb(cor[0], 1, .95)); }
+    cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+    if (em) {
+      mancha(W * (0.3 + 0.18 * Math.sin(fase * 0.6)), H * 0.97, R * 0.75, cor[1], 0.6);
+      mancha(W * (0.85 + 0.1 * Math.sin(fase * 0.5 + 2)), H * 0.82, R * 0.55, cor[3], 0.3);
+    } else {
+      mancha(W * (0.25 + 0.15 * Math.sin(fase * 0.6)), H * 0.75, R * 0.7, cor[1], 0.55);
+      mancha(W * (0.82 + 0.1 * Math.sin(fase * 0.5 + 2)), H * 0.55, R * 0.55, cor[3], 0.3);
+    }
+    cx.globalAlpha = 1;
+  }
+  // Respondendo: brilho de cores suaves no topo, passando de uma cor pra outra. Terminou: some e fica só preto.
+  bz += ((ocup ? 1 : 0) - bz) * (1 - Math.exp(-dt * (ocup ? 2.5 : 1.4)));
+  const fa = fi * bz;
+  if (fa > 0.01) {
+    cx.globalAlpha = fa;
+    const Rr = Math.max(H * 0.6, W * 0.3);
+    const g2 = cx.createLinearGradient(0, 0, 0, H * 0.62);
+    g2.addColorStop(0, rgb(cor[0], 0.9, 1)); g2.addColorStop(0.55, rgb(cor[2], 0.4, 1)); g2.addColorStop(1, rgb(cor[0], 0, 1));
+    cx.fillStyle = g2; cx.fillRect(0, 0, W, H * 0.62);
+    mancha(W * (0.18 + 0.2 * Math.sin(fase * 0.9)), H * (0.04 + 0.05 * Math.cos(fase * 0.7)), Rr, cor[1], 0.95);
+    mancha(W * (0.82 + 0.15 * Math.sin(fase * 0.6 + 2)), H * (0.02 + 0.05 * Math.sin(fase * 0.8)), Rr * 0.95, cor[3], 0.85);
+    mancha(W * (0.5 + 0.3 * Math.sin(fase * 0.5 + 4)), H * (0.2 + 0.07 * Math.cos(fase * 0.8)), Rr * 0.75, cor[2], 0.5);
+    mancha(W * (0.1 + 0.1 * Math.sin(fase * 0.7 + 1)), H * 0.33, Rr * 0.55, cor[1], 0.35);
+    cx.globalAlpha = 1;
+  }
+  requestAnimationFrame(quadro);
+}
+requestAnimationFrame(quadro);
+
+// ---------- Histórico de conversas ----------
+const CHAVE_HIST = "conversas_google1";
+let conversas = [];
+try { conversas = JSON.parse(localStorage.getItem(CHAVE_HIST) || "[]"); if (!Array.isArray(conversas)) conversas = []; } catch (e) { conversas = []; }
+function tentarGravar() {
+  try { localStorage.setItem(CHAVE_HIST, JSON.stringify(conversas)); return "ok"; }
+  catch (e) { return (e && (e.name === "QuotaExceededError" || e.code === 22 || e.code === 1014)) ? "cheio" : "erro"; }
+}
+function gravar() {
+  { const fx = conversas.filter(c => c.fixada); conversas = fx.concat(conversas.filter(c => !c.fixada).slice(0, Math.max(0, 60 - fx.length))).sort((a, b) => b.ts - a.ts); }   // fixadas nunca saem
+  let r = tentarGravar();
+  if (r !== "cheio") return;
+  // Estourou o limite do navegador. 1º: tira o "raciocínio" salvo das conversas que não estão abertas.
+  conversas.forEach(c => { if (c.id !== conversaId) c.msgs.forEach(m => { delete m.racio; }); });
+  r = tentarGravar();
+  // 2º: tira as miniaturas de imagens das conversas que não estão abertas.
+  let fotosRem = false;
+  if (r === "cheio") {
+    conversas.forEach(c => { if (c.id !== conversaId) c.msgs.forEach(m => { if (m.imgs) { m.nimgs = m.imgs.length; delete m.imgs; fotosRem = true; } }); });
+    r = tentarGravar();
+  }
+  // 3º: apaga as mais antigas, uma a uma, até caber (nunca a conversa aberta).
+  let apagadas = 0;
+  while (r === "cheio") {
+    let i = conversas.length - 1;
+    while (i >= 0 && (conversas[i].id === conversaId || conversas[i].fixada)) i--;
+    if (i < 0) break;
+    conversas.splice(i, 1); apagadas++;
+    r = tentarGravar();
+  }
+  if (r !== "ok") statusEl.textContent = "Atenção: o navegador não deixou salvar esta conversa (espaço cheio).";
+  else if (apagadas) statusEl.textContent = "Espaço do navegador cheio: " + apagadas + " conversa(s) mais antiga(s) saíram do histórico.";
+  else if (fotosRem) statusEl.textContent = "Espaço do navegador cheio: as miniaturas de imagens de conversas antigas foram removidas.";
+}
+let conversaId = null, exibicao = [];
+// Estado do resumo da conversa aberta. A tela e o histórico salvo continuam completos;
+// só o contexto enviado à API é compactado.
+let resumo = "", ctxInicio = 0, codigoIdxs = [], ultimoPrompt = 0, ultimaResposta = "", esperaResumo = 0;
+function zerarResumo() { resumo = ""; ctxInicio = 0; codigoIdxs = []; ultimoPrompt = 0; ultimaResposta = ""; esperaResumo = 0; }
+let _gt = 0;
+function gravarAdiado() { clearTimeout(_gt); _gt = setTimeout(() => { _gt = 0; gravar(); }, 700); }
+function gravarJa() { if (_gt) { clearTimeout(_gt); _gt = 0; gravar(); } }
+addEventListener("pagehide", gravarJa);
+document.addEventListener("visibilitychange", () => { if (document.hidden) gravarJa(); });
+function guardar() {
+  if (!conversaId || !exibicao.length) return;
+  let c = conversas.find(x => x.id === conversaId);
+  if (!c) { c = { id: conversaId, titulo: "", msgs: [], ts: 0 }; conversas.unshift(c); }
+  if (!c.titulo) c.titulo = (((exibicao[0].cl ? exibicao[0].txt : exibicao[0].content) || "").replace(/\s+/g, " ").trim() || (exibicao[0].cl ? "📋 Conteúdo colado" : "📷 Imagem")).slice(0, 48);
+  c.msgs = exibicao.slice(); c.ts = Date.now();
+  c.resumo = resumo; c.ctxInicio = ctxInicio; c.codigoIdxs = codigoIdxs.slice(); delete c.codigoIdx;
+  conversas.sort((a, b) => b.ts - a.ts);
+  gravarAdiado(); desenharLista();
+}
+const PONTOS = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+const LIXO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>';
+let renomeando = null;
+function desenharLista() {
+  const l = $("lista"); l.innerHTML = "";
+  if (!conversas.length) { const v = document.createElement("div"); v.className = "vaziaL"; v.textContent = "Nenhuma conversa ainda."; l.appendChild(v); return; }
+  conversas.slice().sort((a, b) => (b.fixada ? 1 : 0) - (a.fixada ? 1 : 0)).forEach(c => {
+    const d = document.createElement("div"); d.className = "conv" + (c.id === conversaId ? " ativa" : ""); d.dataset.id = c.id;
+    if (c.id === renomeando) {
+      const inp = document.createElement("input"); inp.className = "renomear"; inp.value = c.titulo || ""; inp.maxLength = 60;
+      const fim = (salvar) => { if (renomeando !== c.id) return; renomeando = null; const v = inp.value.replace(/\s+/g, " ").trim(); if (salvar && v) { c.titulo = v; c.renomeada = true; gravar(); } desenharLista(); };
+      inp.onkeydown = (e) => { if (e.key === "Enter") fim(true); else if (e.key === "Escape") { e.stopPropagation(); fim(false); } };
+      inp.onblur = () => fim(true);
+      d.appendChild(inp); l.appendChild(d); setTimeout(() => { inp.focus(); inp.select(); }, 0); return;
+    }
+    const b = document.createElement("button"); b.className = "tit"; b.textContent = (c.fixada ? "📌 " : "") + (c.titulo || "Conversa"); b.onclick = () => abrirConversa(c.id);
+    const x = document.createElement("button"); x.className = "del"; x.title = "Mais opções"; x.setAttribute("aria-label", "Mais opções"); x.innerHTML = PONTOS;
+    x.onclick = (e) => { e.stopPropagation(); abrirMenuConv(c, x); };
+    d.append(b, x); l.appendChild(d);
+  });
+}
+function gaveta(abrir) { document.body.classList.toggle("gavetaAberta", abrir); }
+$("btnGaveta").onclick = (e) => { e.stopPropagation(); abrirMenu(false); desenharLista(); gaveta(true); };
+$("veu").onclick = () => gaveta(false);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") gaveta(false); });
+
+const historico = [{
+  role: "system",
+  content: "Você é um assistente direto e útil. Responda sempre na mesma língua em que o usuário escreveu a última mensagem (se ele mudar de língua, mude junto); se não der pra saber, use português do Brasil. Fale de forma natural, sem sermão e sem enrolação. Se não souber, diga que não sabe."
+    + "\n\nRESPONDA O QUE FOI PERGUNTADO: converse normalmente e responda só o que o usuário pediu, no tamanho que a pergunta pede (curta se for simples, mais completa se for complexa). Nunca escreva código por conta própria: só inclua código quando o usuário pedir código, um script, uma página, um app ou algo que claramente precise dele. Se a pergunta for conceitual, de opinião, de ideia ou de explicação, responda em texto, mesmo que o assunto seja programação. Não ofereça nem acrescente código, exemplos de código ou versões alternativas que ninguém pediu. Não faça mais do que foi pedido."
+    + "\n\nCÓDIGO: quando o usuário pedir um trecho, uma correção ou uma explicação de código, use blocos de código normais, com só o necessário, e NÃO gere uma página completa."
+    + "\n\nENTREGA DE PÁGINAS: só quando o usuário pedir EXPLICITAMENTE para criar ou refazer uma página, site, jogo, app, calculadora ou animação que rode no navegador, entregue UM único arquivo HTML completo e autocontido (HTML, CSS e JavaScript no mesmo arquivo), dentro de um único bloco ```html, começando com <!doctype html> e com um <title> curto e descritivo. Não divida em vários blocos e não dependa de arquivos externos; evite bibliotecas de CDN a não ser que sejam realmente necessárias. Não use localStorage (a pré-visualização roda isolada e ele não funciona nela). Escreva no máximo uma frase antes do bloco e no máximo duas depois, dizendo o que foi feito. Na dúvida se o usuário quer uma página, pergunte em uma frase em vez de gerar."
+}];
+
+let ocupado = false, sessaoId = 0, controle = null;
+let anexos = [], processando = 0, colados = [], prevVal = "";
+function atualizarBotao() { enviar.disabled = ocupado || processando > 0 || (!texto.value.trim() && !anexos.length && !colados.length); }
+const PHS = ["Pergunte alguma coisa...", "Pergunte...", "…"];
+function ajustarAltura() {
+  prevVal = texto.value;
+  const cs = getComputedStyle(texto), um = parseFloat(cs.lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  if (!texto.value) {   // vazio: escolhe o placeholder que cabe numa linha, seja qual for o zoom/fonte do celular
+    for (const t of PHS) { texto.placeholder = t; texto.style.height = "auto"; if (texto.scrollHeight <= um * 1.5) break; }
+    texto.style.height = um + "px"; texto.style.overflowY = "hidden"; return;
+  }
+  texto.style.height = "auto";
+  texto.style.height = Math.min(texto.scrollHeight, 160) + "px";
+  texto.style.overflowY = texto.scrollHeight > 160 ? "auto" : "hidden";   // só dá pra arrastar quando o texto passa do limite
+}
+texto.addEventListener("input", () => { ajustarAltura(); atualizarBotao(); prepararToken(); });
+texto.addEventListener("focus", prepararToken);
+
+// ---------- Altura visível (teclado do celular) ----------
+// O app ocupa só a parte da tela que não está coberta pelo teclado. Assim o chat encolhe de verdade
+// quando o teclado abre (em qualquer navegador) e a rolagem consegue reagir.
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const ajustarTela = () => {
+    if (vv.scale > 1.01) return;   // zoom com os dedos: não é teclado
+    // Só encolhe o app quando o TECLADO está aberto. Mudança de altura causada pela barra do
+    // navegador (subindo/descendo ao rolar) é ignorada: o app fica em 100dvh e não treme.
+    const tecladoAberto = document.activeElement === texto && (window.innerHeight - vv.height) > 120;
+    if (tecladoAberto) document.documentElement.style.setProperty("--altura-visivel", Math.round(vv.height) + "px");
+    else document.documentElement.style.removeProperty("--altura-visivel");
+    if (tecladoAberto && (window.scrollY || vv.offsetTop)) window.scrollTo(0, 0);   // desfaz o "empurrão" da página
+  };
+  texto.addEventListener("blur", () => setTimeout(ajustarTela, 50));
+  texto.addEventListener("focus", () => setTimeout(ajustarTela, 300));
+  vv.addEventListener("resize", ajustarTela);
+  vv.addEventListener("scroll", ajustarTela);
+  ajustarTela();
+}
+
+// ---------- Medidas das barras flutuantes (o chat reserva esse espaço, mas rola por baixo delas) ----------
+const topoEl = document.querySelector(".topo"), rodapeEl = document.querySelector(".rodape");
+const alturaTopo = () => topoEl.offsetTop + topoEl.offsetHeight;
+function medirBarras() {
+  const s = document.documentElement.style;
+  s.setProperty("--h-topo", alturaTopo() + "px");
+  s.setProperty("--h-rodape", rodapeEl.offsetHeight + "px");
+}
+new ResizeObserver(medirBarras).observe(topoEl);
+new ResizeObserver(medirBarras).observe(rodapeEl);
+medirBarras();
+
+// ---------- Rolagem suave do chat ----------
+let rolagemId = 0;
+const fimDoChat = () => chat.scrollHeight - chat.clientHeight;
+function pararRolagem() { cancelAnimationFrame(rolagemId); rolagemId = 0; }
+// alvo pode ser um número ou uma função: a função é recalculada a cada quadro, então se o conteúdo
+// ou a tela mudarem de tamanho no meio (balão "Pensando", teclado fechando, botões aparecendo) ele chega certo
+function rolarChat(alvo, dur = 420) {
+  pararRolagem();
+  const calc = () => Math.max(0, Math.min(fimDoChat(), typeof alvo === "function" ? alvo() : alvo));
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { chat.scrollTop = calc(); return; }
+  const de = chat.scrollTop, t0 = performance.now();
+  const passo = (agora) => {
+    const u = Math.min(1, (agora - t0) / dur);
+    const e = 1 - Math.pow(1 - u, 3);   // ease-out: já sai andando e freia no final
+    const a = calc();
+    if (a > de && chat.scrollTop > a) { chat.scrollTop = a; rolagemId = 0; return; }   // nunca passa do alvo
+    chat.scrollTop = de + (a - de) * e;
+    rolagemId = u < 1 ? requestAnimationFrame(passo) : 0;
+  };
+  rolagemId = requestAnimationFrame(passo);
+}
+// se a pessoa tocar/rolar o chat durante uma rolagem automática, ela para na hora
+const mexeuNoChat = () => pararRolagem();
+chat.addEventListener("touchstart", mexeuNoChat, { passive: true });
+chat.addEventListener("wheel", mexeuNoChat, { passive: true });
+chat.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") mexeuNoChat(); });
+// acompanha a resposta descendo, mas no máximo até o balão da pergunta chegar no topo
+function seguirResposta(balao) {
+  const pergunta = balao.previousElementSibling;
+  // só acompanha se a pergunta ainda está na tela (se a pessoa subiu pra ler outra coisa, não puxa)
+  if (pergunta) {
+    const r = pergunta.getBoundingClientRect(), c = chat.getBoundingClientRect();
+    if (r.bottom < c.top || r.top > c.bottom) return;
+  }
+  const alvo = () => (pergunta && pergunta.classList.contains("user")) ? Math.min(fimDoChat(), pergunta.offsetTop - alturaTopo() - 12) : fimDoChat();
+  if (alvo() <= chat.scrollTop + 1) return;   // nunca sobe
+  rolarChat(alvo, 750);
+}
+// teclado abrindo (ou campo crescendo): se estava no fim, desce suave; se estava lendo mais acima, não mexe
+let alturaChat = chat.clientHeight;
+new ResizeObserver(() => {
+  const h = chat.clientHeight, encolheu = alturaChat - h;
+  alturaChat = h;
+  if (encolheu <= 0) return;
+  const distanciaAntes = chat.scrollHeight - chat.scrollTop - h - encolheu;
+  if (distanciaAntes < 120) rolarChat(fimDoChat, 280);
+}).observe(chat);
+
+function addMsg(classe, conteudo, suave) {
+  const d = document.createElement("div");
+  d.className = "msg " + classe;
+  if (conteudo !== undefined) d.textContent = conteudo;
+  chat.appendChild(d);
+  if (suave) rolarChat(fimDoChat);
+  else { pararRolagem(); chat.scrollTop = chat.scrollHeight; }
+  return d;
+}
+function ocupar(sim) {
+  if (sim) pararLeitura();
+  ocupado = sim;
+  document.body.classList.toggle("ocupado", sim);
+  if (sim) document.body.classList.remove("erro");
+  atualizarBotao();
+}
+
+function nova() {
+  pararLeitura();
+  sessaoId++;
+  if (controle) controle.abort();
+  fecharMenuMsg(); sairEdicao(true);
+  chat.querySelectorAll(".msg").forEach(n => n.remove());
+  historico.length = 1; exibicao = []; conversaId = null; zerarResumo();
+  document.body.classList.remove("temMsg", "erro");
+  statusEl.textContent = "";
+  ocupar(false); abrirMenu(false); gaveta(false); desenharLista(); novaSaudacao(true); atualizarContexto(); texto.focus();
+}
+$("nova").onclick = nova;
+$("novaG").onclick = nova;
+
+function montarResposta(balao, resposta, racio) {
+  balao.textContent = "";
+  if (racio) {
+    const det = document.createElement("details");
+    det.className = "rac";
+    const sm = document.createElement("summary"); sm.textContent = "Raciocínio";
+    const dv = document.createElement("div"); dv.innerHTML = md(racio);
+    det.append(sm, dv); balao.appendChild(det);
+  }
+  const corpo = document.createElement("div"); corpo.innerHTML = md(resposta); balao.appendChild(corpo);
+}
+function abrirConversa(id) {
+  const c = conversas.find(x => x.id === id); if (!c) return;
+  sessaoId++; if (controle) controle.abort();
+  fecharMenuMsg(); sairEdicao(true);
+  chat.querySelectorAll(".msg").forEach(n => n.remove());
+  pararLeitura(); exibicao = c.msgs.slice(); conversaId = id;
+  exibicao.forEach(m => {   // versões salvas com defeito: descarta e fica só a resposta atual
+    if (m.versoes && !(Array.isArray(m.versoes) && Number.isInteger(m.atual) && m.versoes[m.atual])) { delete m.versoes; delete m.atual; }
+  });
+  historico.length = 1;
+  exibicao.forEach(m => historico.push({ role: m.role, content: m.content, imgs: m.imgs, nimgs: m.nimgs }));
+  zerarResumo();
+  if (typeof c.resumo === "string" && c.resumo && Number.isInteger(c.ctxInicio) && c.ctxInicio > 0 && c.ctxInicio <= exibicao.length) {
+    resumo = c.resumo; ctxInicio = c.ctxInicio;
+    // aceita o formato novo (lista) e o antigo (um número só)
+    const salvos = Array.isArray(c.codigoIdxs) ? c.codigoIdxs : (Number.isInteger(c.codigoIdx) ? [c.codigoIdx] : []);
+    codigoIdxs = salvos.filter(i => Number.isInteger(i) && i >= 0 && i < ctxInicio).slice(-MAX_CODIGOS);
+  }
+  document.body.classList.add("temMsg"); document.body.classList.remove("erro");
+  exibicao.forEach(m => {
+    if (m.role === "user") addMsgUser(m)._m = m;
+    else { const b = addMsg("bot"); b._m = m; montarResposta(b, m.content, m.racio); addAcoes(b, m.content); }
+  });
+  statusEl.textContent = ""; ocupar(false); gaveta(false); desenharLista(); atualizarContexto(); controlesUltima();
+  chat.scrollTop = chat.scrollHeight;
+}
+
+// --- Markdown simples e seguro (tudo é escapado antes) ---
+function esc(t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function inline(t) {
+  const codes = [];
+  t = t.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+  t = t.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+       .replace(/__(.+?)__/g, "<strong>$1</strong>")
+       .replace(/(^|[^*\w])\*(?!\s)([^*\n]+?)\*(?!\w)/g, "$1<em>$2</em>")
+       .replace(/~~(.+?)~~/g, "<del>$1</del>")
+       .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)"]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  return t.replace(/\u0000(\d+)\u0000/g, (_, i) => "<code>" + codes[i] + "</code>");
+}
+// ---------- Realce de sintaxe + botão de copiar ----------
+const KW_JS = "abstract|as|async|await|break|case|catch|class|const|continue|debugger|default|delete|do|else|enum|export|extends|finally|for|from|function|get|if|implements|import|in|instanceof|interface|let|new|of|private|protected|public|readonly|return|set|static|super|switch|this|throw|try|type|typeof|var|void|while|with|yield";
+const KW_PY = "and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield|self";
+const KW_GD = "and|as|assert|await|break|breakpoint|class|class_name|const|continue|elif|else|enum|extends|for|func|if|in|is|match|not|onready|or|pass|preload|return|signal|static|super|var|void|while|self";
+const KW_SH = "if|then|else|elif|fi|for|while|until|do|done|case|esac|function|in|return|export|local|source|alias|unset|exit|cd|echo|sudo|pkg|apt|pip|npm|git|curl|wget|mkdir|rm|cp|mv|ls|cat|chmod";
+const KW_C = "auto|bool|break|case|catch|char|class|const|continue|default|defer|do|double|else|enum|extends|fn|final|float|for|func|if|impl|import|in|int|interface|let|long|match|mut|namespace|new|null|override|package|private|protected|public|pub|return|short|static|struct|super|switch|this|throw|trait|try|type|uniform|use|using|var|varying|vec2|vec3|vec4|mat3|mat4|void|while|shader_type|render_mode|float|sampler2D";
+const KW_SQL = "select|from|where|insert|into|values|update|set|delete|create|table|alter|drop|join|left|right|inner|outer|on|group|by|order|having|limit|offset|as|and|or|not|null|primary|key|foreign|references|distinct|union|index|default|is|in|like|between|case|when|then|else|end|count|sum|avg|min|max|asc|desc|if|exists|view";
+const STR_DQ = '"(?:\\\\.|[^"\\\\\\n])*"', STR_SQ = "'(?:\\\\.|[^'\\\\\\n])*'";
+const NUM = "\\b(?:0x[\\da-fA-F]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\b";
+const kw = (l) => "\\b(?:" + l + ")\\b";
+const FN = "[A-Za-z_$][\\w$]*(?=\\s*\\()";
+const TIPO = "\\b[A-Z][A-Za-z0-9_]*\\b";
+
+const DEF_JS = [
+  ["c", "\\/\\/.*|\\/\\*[\\s\\S]*?\\*\\/"],
+  ["p", '"(?:\\\\.|[^"\\\\\\n])*"(?=\\s*:)'],
+  ["s", STR_DQ + "|" + STR_SQ + "|`(?:\\\\[\\s\\S]|[^`\\\\])*`"],
+  ["k", kw(KW_JS)], ["v", kw("true|false|null|undefined|NaN|Infinity")],
+  ["n", NUM], ["f", FN], ["a", TIPO],
+];
+const DEF_PY = [
+  ["c", "#.*"],
+  ["s", '"""[\\s\\S]*?"""' + "|'''[\\s\\S]*?'''|" + STR_DQ + "|" + STR_SQ],
+  ["a", "@\\w+"], ["k", kw(KW_PY)], ["v", kw("True|False|None")],
+  ["n", NUM], ["f", FN], ["a", TIPO],
+];
+const DEF_GD = [
+  ["c", "#.*"], ["s", STR_DQ + "|" + STR_SQ],
+  ["a", "@\\w+"], ["v", "[$%][\\w/]+"], ["k", kw(KW_GD)], ["v", kw("true|false|null|PI|TAU|INF|NAN")],
+  ["n", NUM], ["f", FN], ["a", TIPO],
+];
+const DEF_SH = [
+  ["c", "(?:^|\\s)#.*"], ["s", STR_DQ + "|" + STR_SQ],
+  ["v", "\\$(?:\\{[^}\\n]*\\}|[\\w@#?*]+)"], ["p", "(?:^|\\s)--?[A-Za-z][\\w-]*"],
+  ["k", kw(KW_SH)], ["n", NUM], ["o", "[|&;<>]+"],
+];
+const DEF_CSS = [
+  ["c", "\\/\\*[\\s\\S]*?\\*\\/"], ["s", STR_DQ + "|" + STR_SQ],
+  ["k", "@[\\w-]+|!important"], ["v", "--[\\w-]+"],
+  ["p", "[\\w-]+(?=\\s*:\\s*[^;{}]*[;}])"],
+  ["n", "#[\\da-fA-F]{3,8}\\b|-?\\d*\\.?\\d+(?:px|em|rem|%|vh|vw|vmin|vmax|s|ms|deg|fr)?\\b"],
+  ["f", "[\\w-]+(?=\\()"], ["o", ":(?=\\s*[^;{}]*[;}])"], ["t", "[.#][\\w-]+|::?[a-zA-Z][\\w-]*"],
+];
+const DEF_SQL = [
+  ["c", "--.*|\\/\\*[\\s\\S]*?\\*\\/"], ["s", STR_SQ], ["k", kw(KW_SQL)], ["n", NUM], ["f", FN],
+];
+const DEF_YAML = [
+  ["c", "(?:^|\\s)#.*"], ["s", STR_DQ + "|" + STR_SQ],
+  ["p", "^[ \\t-]*[\\w.\"'-]+(?=\\s*:(?:\\s|$))"], ["v", kw("true|false|null|yes|no")], ["n", NUM], ["o", "^---$"],
+];
+const DEF_C = [
+  ["c", "\\/\\/.*|\\/\\*[\\s\\S]*?\\*\\/"], ["s", STR_DQ + "|" + STR_SQ],
+  ["a", "#\\s*\\w+"], ["k", kw(KW_C)], ["v", kw("true|false|nil|NULL")], ["n", NUM], ["f", FN], ["a", TIPO],
+];
+const DEF_MD = [
+  ["h", "^#{1,6}\\s.*$"], ["o", "^\\s*`{3}.*$"], ["s", "`[^`\\n]+`"],
+  ["a", "\\*\\*[^*\\n]+\\*\\*|__[^_\\n]+__"], ["f", "\\[[^\\]\\n]+\\]\\([^)\\n]*\\)"],
+  ["c", "^\\s*>.*$"], ["n", "^\\s*(?:[-*+]|\\d+[.)])\\s"],
+];
+
+function tok(code, defs, flags) {
+  const re = new RegExp(defs.map(d => "(" + d[1] + ")").join("|"), flags || "gm");
+  let out = "", last = 0, m;
+  while ((m = re.exec(code))) {
+    if (!m[0]) { re.lastIndex++; continue; }
+    out += esc(code.slice(last, m.index));
+    let i = 1; while (m[i] === undefined) i++;
+    const d = defs[i - 1];
+    out += d[2] ? d[2](m[0]) : '<span class="t-' + d[0] + '">' + esc(m[0]) + "</span>";
+    last = re.lastIndex;
+  }
+  return out + esc(code.slice(last));
+}
+function tagHL(t) {
+  return tok(t, [
+    ["t", "^<[!/]?[\\w:-]+"], ["s", STR_DQ + "|" + STR_SQ],
+    ["a", "[\\w:@.-]+(?=\\s*=)"], ["a", "\\s[\\w:@-]+(?=\\s|\\/?>)"], ["o", "\\/?>"],
+  ]);
+}
+function embutido(t, tipo) {
+  const m = t.match(/^(<[^>]*>)([\s\S]*?)(<\/[^>]*>)$/);
+  if (!m) return esc(t);
+  return tagHL(m[1]) + realce(m[2], tipo) + tagHL(m[3]);
+}
+const DEF_HTML = [
+  ["c", "<!--[\\s\\S]*?-->"],
+  ["x", "<script\\b[^>]*>[\\s\\S]*?<\\/script>", (t) => embutido(t, "js")],
+  ["x", "<style\\b[^>]*>[\\s\\S]*?<\\/style>", (t) => embutido(t, "css")],
+  ["t", "<[!/]?[a-zA-Z][^>]*>", tagHL],
+];
+const ALIAS = {
+  js: "js", javascript: "js", jsx: "js", mjs: "js", ts: "js", typescript: "js", tsx: "js", json: "js", jsonc: "js",
+  py: "py", python: "py", gd: "gd", gdscript: "gd",
+  sh: "sh", bash: "sh", shell: "sh", zsh: "sh", termux: "sh", console: "sh",
+  css: "css", scss: "css", html: "html", htm: "html", xml: "html", svg: "html", vue: "html",
+  md: "md", markdown: "md", sql: "sql", yml: "yaml", yaml: "yaml",
+  c: "c", cpp: "c", "c++": "c", cs: "c", csharp: "c", java: "c", kotlin: "c", kt: "c", go: "c", rust: "c", rs: "c",
+  swift: "c", php: "c", glsl: "c", gdshader: "c", shader: "c", dart: "c",
+};
+const DEFS = { js: DEF_JS, py: DEF_PY, gd: DEF_GD, sh: DEF_SH, css: DEF_CSS, sql: DEF_SQL, yaml: DEF_YAML, c: DEF_C, md: DEF_MD, html: DEF_HTML };
+function realce(code, lang) {
+  const k = ALIAS[(lang || "").toLowerCase()];
+  if (!k) return esc(code);
+  try { return tok(code, DEFS[k], k === "sql" ? "gmi" : "gm"); } catch (e) { return esc(code); }
+}
+const ICO_COPIA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6a2 2 0 012-2h9"/></svg>';
+function blocoCodigo(lang, code) {
+  const nome = lang || "código";
+  return '<div class="cb"><div class="cbh"><span class="lang">' + esc(nome) + '</span><button type="button" class="copiar" aria-label="Copiar código">' + ICO_COPIA + "<span>Copiar</span></button></div><pre><code>" + realce(code, lang) + "</code></pre></div>";
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest && e.target.closest(".copiar"); if (!b) return;
+  const t = b.closest(".cb").querySelector("code").textContent;
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch (_) {}
+  if (!ok) {
+    const ta = document.createElement("textarea"); ta.value = t; ta.style.cssText = "position:fixed;opacity:0;top:0";
+    document.body.appendChild(ta); ta.select(); try { ok = document.execCommand("copy"); } catch (_) {} ta.remove();
+  }
+  const s = b.querySelector("span"); s.textContent = ok ? "Copiado" : "Falhou"; b.classList.toggle("ok", ok);
+  clearTimeout(b._t); b._t = setTimeout(() => { s.textContent = "Copiar"; b.classList.remove("ok"); }, 1800);
+});
+
+// ---------- Páginas HTML viram cartão (abrir / baixar) ----------
+const ARTEFATOS = new Map();
+const ICO_ARQ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>';
+const ICO_BAIXAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
+const ICO_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+function hashStr(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + s.length.toString(36); }
+function tituloHtml(h) {
+  const m = h.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const t = m ? m[1].replace(/\s+/g, " ").trim() : "";
+  return t ? t.slice(0, 60) : "Página HTML";
+}
+function nomeArquivo(h) {
+  return tituloHtml(h).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "pagina";
+}
+function ehArtefato(l, c) {
+  return (l === "html" || l === "htm") && (/^\s*(<!doctype html|<html)/i.test(c) || (c.length > 600 && /<(body|script|style)[\s>]/i.test(c)));
+}
+function tamanhoKB(c) { return Math.max(1, Math.round(c.length / 1024)); }
+function cartaoArtefato(c) {
+  const id = hashStr(c); ARTEFATOS.set(id, c);
+  return '<div class="art" data-id="' + id + '"><div class="artIco">' + ICO_ARQ + '</div><div class="artInfo"><b>' + esc(tituloHtml(c)) + '</b><small>Página HTML · ' + tamanhoKB(c) + ' KB · toque pra abrir</small></div><button type="button" class="artDl" aria-label="Baixar">' + ICO_BAIXAR + '</button></div>';
+}
+function cartaoGerando(c) {
+  return '<div class="art gerando"><div class="artIco">' + ICO_GIRA + '</div><div class="artInfo"><b>Gerando página...</b><small>' + tamanhoKB(c) + ' KB escritos</small></div></div>';
+}
+function blocoOuCartao(f) {
+  if (f.gerando) return cartaoGerando(f.c);
+  return ehArtefato(f.l, f.c) ? cartaoArtefato(f.c) : blocoCodigo(f.l, f.c);
+}
+
+function md(src) {
+  const fences = [];
+  const t0 = src.trim();
+  // HTML solto no texto (sem ```): trata como bloco html
+  if (/^(<!doctype html|<html[\s>])/i.test(t0)) src = "```html\n" + t0 + (/<\/html>\s*$/i.test(t0) ? "\n```" : "");
+  src = src.replace(/```([^\n`]*)\n?([\s\S]*?)```/g, (_, l, c) => { fences.push({ l: l.trim().split(/\s+/)[0].toLowerCase(), c: c.replace(/\n$/, "") }); return "\n\u0001" + (fences.length - 1) + "\u0001\n"; });
+  // página HTML ainda sendo escrita (bloco sem fechar): mostra "Gerando página..."
+  const mo = src.match(/```(?:html|htm)[^\n]*\n([\s\S]*)$/i);
+  if (mo && /^\s*(<!doctype|<html)/i.test(mo[1])) { fences.push({ l: "html", c: mo[1], gerando: true }); src = src.slice(0, mo.index) + "\n\u0001" + (fences.length - 1) + "\u0001\n"; }
+  const L = esc(src).split("\n"), out = [];
+  const reLista = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+  const reTab = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+  const bloco = (l) => /^\u0001\d+\u0001$/.test(l) || /^#{1,6}\s/.test(l) || reLista.test(l) || /^&gt;/.test(l) || /^\s*([-*_])(\s*\1){2,}\s*$/.test(l);
+  const celulas = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+  let i = 0, m;
+  while (i < L.length) {
+    const l = L[i];
+    if (!l.trim()) { i++; continue; }
+    if ((m = l.match(/^\u0001(\d+)\u0001$/))) { out.push(blocoOuCartao(fences[+m[1]])); i++; continue; }
+    if ((m = l.match(/^(#{1,6})\s+(.*)$/))) { out.push("<h" + m[1].length + ">" + inline(m[2]) + "</h" + m[1].length + ">"); i++; continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { out.push("<hr>"); i++; continue; }
+    if (/^&gt;/.test(l)) {
+      const q = [];
+      while (i < L.length && /^&gt;/.test(L[i])) { q.push(inline(L[i].replace(/^&gt;\s?/, ""))); i++; }
+      out.push("<blockquote>" + q.join("<br>") + "</blockquote>"); continue;
+    }
+    if (l.includes("|") && i + 1 < L.length && reTab.test(L[i + 1]) && L[i + 1].includes("-")) {
+      const cab = celulas(l); i += 2;
+      let h = "<table><thead><tr>" + cab.map(c => "<th>" + inline(c) + "</th>").join("") + "</tr></thead><tbody>";
+      while (i < L.length && L[i].includes("|") && L[i].trim()) { h += "<tr>" + celulas(L[i]).map(c => "<td>" + inline(c) + "</td>").join("") + "</tr>"; i++; }
+      out.push(h + "</tbody></table>"); continue;
+    }
+    if ((m = l.match(reLista))) {
+      const ord = /\d/.test(m[2]); let h = ord ? "<ol>" : "<ul>";
+      while (i < L.length && (m = L[i].match(reLista))) {
+        const nivel = Math.min(Math.floor(m[1].replace(/\t/g, "  ").length / 2), 4);
+        h += '<li style="margin-left:' + (nivel * 1.2) + 'em">' + inline(m[3]) + "</li>"; i++;
+      }
+      out.push(h + (ord ? "</ol>" : "</ul>")); continue;
+    }
+    const p = [];
+    while (i < L.length && L[i].trim() && !(p.length && bloco(L[i]))) { p.push(inline(L[i])); i++; }
+    out.push("<p>" + p.join("<br>") + "</p>");
+  }
+  return out.join("");
+}
+
+
+// ---- painel (DOM) ----
+const painel = $("painel"), pFrame = $("pFrame"), pCodigo = $("pCodigo"), pMenu = $("pMenu");
+const ICO_EXPANDIR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>';
+const ICO_REDUZIR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg>';
+const ICO_MAIS = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg>';
+let artAtual = "", fechando = 0;
+$("pFechar").innerHTML = ICO_X; $("pExpandir").innerHTML = ICO_EXPANDIR; $("pMais").innerHTML = ICO_MAIS;
+pMenu.querySelectorAll(".ck").forEach(s => { s.innerHTML = CHECK; });
+$("mCopia").insertAdjacentHTML("afterbegin", ICO_COPIA); $("mBaixa").insertAdjacentHTML("afterbegin", ICO_BAIXAR);
+function baixarHtml(h) {
+  const url = URL.createObjectURL(new Blob([h], { type: "text/html;charset=utf-8" }));
+  const a = document.createElement("a"); a.href = url; a.download = nomeArquivo(h) + ".html";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+function pAba(visualizar) {
+  $("mV").classList.toggle("sel", visualizar); $("mC").classList.toggle("sel", !visualizar);
+  pFrame.style.display = visualizar ? "block" : "none"; pCodigo.style.display = visualizar ? "none" : "block";
+  if (!visualizar && !pCodigo.dataset.pronto) { pCodigo.querySelector("code").innerHTML = realce(artAtual, "html"); pCodigo.dataset.pronto = "1"; }
+}
+function expandir(sim) {
+  painel.classList.toggle("cheio", sim);
+  $("pExpandir").innerHTML = sim ? ICO_REDUZIR : ICO_EXPANDIR;
+  $("pExpandir").setAttribute("aria-label", sim ? "Reduzir" : "Expandir");
+}
+// Fechar nunca depende do histórico do navegador: o painel fecha direto, e o histórico é só um extra
+// (botão voltar do celular). Dentro de outra página (iframe, tipo visualizador de arquivos) nem mexe nele.
+const dentroDeIframe = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const temEstadoArt = () => { try { return !!(history.state && history.state.art); } catch (e) { return false; } };
+function abrirPainel(id) {
+  const h = ARTEFATOS.get(id); if (!h) return;
+  if (painel.classList.contains("aberto") && !painel.classList.contains("saindo")) return;   // já está aberto (toque duplo)
+  clearTimeout(fechando); painel.classList.remove("saindo"); pMenu.classList.remove("aberto"); expandir(false);
+  artAtual = h; $("pTitulo").textContent = tituloHtml(h);
+  pCodigo.dataset.pronto = ""; pCodigo.querySelector("code").textContent = "";
+  pFrame.srcdoc = h; pAba(true); painel.classList.add("aberto");
+  if (!dentroDeIframe && !temEstadoArt()) { try { history.pushState({ art: 1 }, ""); } catch (e) {} }
+}
+function esconderPainel(voltouPeloHistorico) {
+  if (!painel.classList.contains("aberto") || painel.classList.contains("saindo")) return;
+  pMenu.classList.remove("aberto"); painel.classList.add("saindo");
+  clearTimeout(fechando);
+  fechando = setTimeout(() => {
+    painel.classList.remove("aberto", "saindo", "cheio");
+    pFrame.srcdoc = ""; artAtual = "";   // limpa o iframe: para o que estiver rodando lá
+  }, 210);
+  if (voltouPeloHistorico !== true && !dentroDeIframe && temEstadoArt()) { try { history.back(); } catch (e) {} }   // desfaz a entrada que o painel criou
+}
+function fecharPainel() { esconderPainel(); }
+addEventListener("popstate", () => esconderPainel(true));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharPainel(); });
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#pMenu") && !e.target.closest("#pMais")) pMenu.classList.remove("aberto");
+  const card = e.target.closest && e.target.closest(".art");
+  if (!card || card.classList.contains("gerando")) return;
+  const h = ARTEFATOS.get(card.dataset.id); if (!h) return;
+  if (e.target.closest(".artDl")) baixarHtml(h); else abrirPainel(card.dataset.id);
+});
+painel.addEventListener("click", (e) => { if (e.target === painel && !painel.classList.contains("cheio")) fecharPainel(); });   // toque no fundo escuro fecha
+$("pFechar").onclick = fecharPainel;
+$("pExpandir").onclick = () => expandir(!painel.classList.contains("cheio"));
+$("pMais").onclick = (e) => { e.stopPropagation(); pMenu.classList.toggle("aberto"); };
+$("mV").onclick = () => { pAba(true); pMenu.classList.remove("aberto"); };
+$("mC").onclick = () => { pAba(false); pMenu.classList.remove("aberto"); };
+$("mBaixa").onclick = () => { baixarHtml(artAtual); pMenu.classList.remove("aberto"); };
+$("mCopia").onclick = async () => {
+  const ok = await copiarTexto(artAtual), t = $("mCopia").querySelector("span:last-child");
+  t.textContent = ok ? "Copiado!" : "Não deu pra copiar";
+  setTimeout(() => { t.textContent = "Copiar código"; pMenu.classList.remove("aberto"); }, 900);
+};
+
+function separar(msg) {
+  let conteudo = msg?.content;
+  if (Array.isArray(conteudo)) conteudo = conteudo.map(p => p.text || "").join("");
+  conteudo = conteudo || "";
+  let racio = msg?.reasoning_content || msg?.reasoning || "";
+  const achados = [];
+  conteudo = conteudo.replace(/<thought>([\s\S]*?)<\/thought>/gi, (_, t) => { achados.push(t.trim()); return ""; });
+  if (achados.length) racio = (racio ? racio + "\n\n" : "") + achados.join("\n\n");
+  return { resposta: conteudo.trim(), racio: String(racio).trim() };
+}
+
+// ---------- Resumo automático ----------
+function estimar(t) { return Math.ceil(String(t || "").length / CARACTERES_POR_TOKEN); }
+function ehCodigoLongo(t) { return t.length > LIMITE_LONGO && t.includes("```"); }
+// Versão da mensagem que vai pro resumidor: blocos de código grandes viram uma marca, mas a prosa
+// em volta fica. Texto sem código vai inteiro; se for enorme, vai começo + fim (nunca só 160 caracteres).
+function descreverLongo(t) {
+  let x = t.replace(/```(\w*)[^\n]*\n([\s\S]*?)```/g, (m, lang, corpo) =>
+    corpo.length > 400 ? "[BLOCO DE CÓDIGO" + (lang ? " (" + lang + ")" : "") + " OMITIDO — " + corpo.length + " caracteres — primeira linha: \"" + corpo.trim().split("\n")[0].slice(0, 100) + "\"]" : m);
+  if (x.length > MAX_TEXTO_RESUMO) x = x.slice(0, 3500) + "\n[... trecho do meio cortado (" + (x.length - 5000) + " caracteres) ...]\n" + x.slice(-1500);
+  return x;
+}
+
+// Contexto enviado à API: system (+ resumo + códigos antigos rotulados) + mensagens não resumidas.
+// Sem resumo, é idêntico ao histórico completo.
+function montarContexto() {
+  let sistema = historico[0].content;
+  if (resumo) sistema += "\n\n" + PROMPT_RECEBE.replace("{{RESUMO}}", resumo);
+  const cods = codigoIdxs.filter(i => i >= 0 && i < ctxInicio);
+  if (cods.length) {
+    sistema += "\n\n## Código de mensagens antigas (já resumidas)\nAbaixo estão os últimos blocos de código, inteiros, de mensagens que saíram do contexto, do mais antigo ao mais novo. Podem ter sido alterados depois: o que aparece nas mensagens recentes vale mais.";
+    cods.forEach((i, n) => {
+      const m = historico[1 + i];
+      sistema += "\n\n### Bloco " + (n + 1) + " (" + (m.role === "user" ? "enviado pelo usuário" : "escrito pelo assistente") + ")\n" + m.content;
+    });
+  }
+  const msgs = [{ role: "system", content: sistema }];
+  const modos = {}; let minis = 0;   // imagens: inteiras nas mensagens recentes, miniaturas nas antigas
+  for (let i = historico.length - 2; i >= ctxInicio; i--) {
+    const h = historico[1 + i], n = (h.imgs || []).length;
+    if (!n) continue;
+    if (i >= historico.length - 1 - RECENTES_FULL) modos[i] = "full";
+    else if (minis + n <= MAX_MINIS) { modos[i] = "mini"; minis += n; }
+    else modos[i] = "fora";
+  }
+  for (let i = ctxInicio; i < historico.length - 1; i++) msgs.push(paraAPI(historico[1 + i], modos[i]));
+  return msgs;
+}
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// Indicador "Pensando": 3 pontinhos animados + texto.
+// Os números foram medidos quadro a quadro no vídeo de referência (pensando.html). Não alterar.
+// Uma "unidade" = 1/22 do tamanho do texto.
+const posicaoPensando = (function () {
+  const suave = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
+  const lerp  = (a, b, t) => a + (b - a) * t;
+  const GRAU  = Math.PI / 180;
+
+  const T_INI   = -0.32;
+  const T_ENT   = 1.85;
+  const T_TRI   = 2.481;
+  const T_SAIDA = 6.70;
+
+  const ESPACO = 7.65;
+  const AMP    = 5.68;
+  const VEL    = 5.051;
+  const FASE0  = 1.35;
+  const ATRASO = 1.087;
+  const ACHATA = 1.08;
+  const Y0     = 0.34;
+  const TOPO   = -5.6;
+  const ATRASO_INICIO = [0, 0.03, 0];
+  const onda = (i, t) => [(i - 1) * ESPACO,
+    Y0 - AMP * Math.tanh(ACHATA * Math.sin(VEL * t - FASE0 - ATRASO * i)) / Math.tanh(ACHATA)];
+
+  const R_MAX   = 11.35;
+  const R_MIN   = 2.76;
+  const ARREDONDA = 0.324;
+  const PERIODO = 0.598;
+  const GIRO    = 153.15;
+  const FASE_A  = -47;
+
+  function raioPulso(u) {
+    const d = 2 * Math.min(u, 1 - u);
+    const e = (d < ARREDONDA ? d * d / (2 * ARREDONDA) : d - ARREDONDA / 2) / (1 - ARREDONDA / 2);
+    return R_MAX - (R_MAX - R_MIN) * e;
+  }
+  const N = 800, acum = [0];
+  { let s = 0;
+    for (let k = 0; k < N; k++) { s += Math.pow(R_MAX / raioPulso((k + 0.5) / N), 3); acum.push(s); }
+    for (let k = 0; k <= N; k++) acum[k] /= s; }
+  const giroEm = f => { const x = f * N, k = Math.min(N - 1, Math.floor(x)); return acum[k] + (acum[k + 1] - acum[k]) * (x - k); };
+
+  function estadoTriangulo(t) {
+    const p = (t - T_TRI) / PERIODO, k = Math.floor(p), u = p - k;
+    const impar = k & 1;
+    const fase = FASE_A + impar * GIRO + (impar ? -1 : 1) * GIRO * giroEm(u);
+    return [raioPulso(u), fase];
+  }
+
+  const SAIDA_DT = 0.04;
+  const SAIDA_D = [[0.0,0.0,0.0],[-4.4,-5.2,-5.0],[-12.3,-13.8,-13.7],[-23.2,-25.7,-25.4],[-56.6,-62.5,-59.8],[-86.4,-95.3,-92.9],[-105.0,-117.5,-114.1],[-122.4,-138.5,-135.9],[-137.1,-156.5,-155.1],[-157.0,-183.3,-185.6],[-186.0,-227.0,-250.7],[-195.8,-241.8,-274.4],[-209.8,-263.3,-311.4],[-218.0,-276.0,-328.9],[-226.0,-288.4,-345.5],[-229.7,-293.2,-352.1],[-236.6,-301.3,-361.9],[-241.2,-307.2,-370.8],[-244.1,-309.9,-374.9],[-246.9,-312.4,-378.7],[-247.6,-313.8,-381.1],[-249.1,-316.0,-383.1],[-250.2,-316.8,-383.8],[-251.2,-317.2,-384.0]];
+  const SAIDA_R = [[11.2,11.3,11.3],[11.2,11.2,11.2],[11.2,10.9,10.8],[11.0,10.6,10.4],[10.8,9.5,9.1],[10.6,8.6,7.8],[10.3,8.0,7.0],[10.2,7.4,6.3],[10.1,6.9,5.5],[10.0,6.3,4.5],[9.8,5.6,3.4],[9.6,5.6,3.5],[9.6,5.6,4.3],[9.6,5.6,5.1],[9.6,5.6,5.8],[9.6,5.6,6.4],[9.5,5.6,7.2],[9.5,5.7,8.0],[9.5,5.7,8.5],[9.6,5.7,8.9],[9.7,5.7,9.1],[9.6,5.7,9.3],[9.5,5.6,9.4],[9.5,5.6,9.4]];
+  const FINAL_R = [9.48, 5.6, 9.48];
+  const FINAL_A = [Math.atan2(-5.6, -7.65) / GRAU, -90, Math.atan2(-5.6, 7.65) / GRAU];
+  const [, FASE_SAIDA] = estadoTriangulo(T_SAIDA);
+  const NS = SAIDA_D.length - 1;
+  function tabela(tab, i, t) {
+    const x = Math.min(NS, Math.max(0, (t - T_SAIDA) / SAIDA_DT)), k = Math.min(NS - 1, Math.floor(x));
+    return lerp(tab[k][i], tab[k + 1][i], x - k);
+  }
+  const wrap = a => ((a + 540) % 360) - 180;
+  const AB = [0, 1, 2].map(i => {
+    const dFim = SAIDA_D[NS][i], aIni = FASE_SAIDA + 120 * i;
+    return { dFim, corrA: wrap(FINAL_A[i] - (aIni + dFim)), corrR: FINAL_R[i] - SAIDA_R[NS][i] };
+  });
+
+  const polar = (r, ang) => [r * Math.cos(ang * GRAU), r * Math.sin(ang * GRAU)];
+  const entrada = [0, 1, 2].map(i => {
+    const [x, y] = onda(i, T_ENT);
+    return { r: Math.hypot(x, y), a: Math.atan2(y, x) / GRAU, fim: FASE_A + 120 * i - 360 };
+  });
+
+  return function posicao(i, t) {
+    if (t < T_ENT) {
+      const w = suave((t - T_INI - ATRASO_INICIO[i]) / 0.21);
+      const [x, y] = onda(i, t);
+      return [x, lerp(TOPO, y, w)];
+    }
+    if (t < T_TRI) {
+      const e = entrada[i], x = (t - T_ENT) / (T_TRI - T_ENT);
+      const rho = lerp(7.3, R_MAX, suave((t - 2.08) / 0.40));
+      const r = lerp(e.r, rho, suave((t - T_ENT) / 0.30));
+      return polar(r, lerp(e.a, e.fim, suave(x)));
+    }
+    if (t < T_SAIDA) {
+      const [r, fase] = estadoTriangulo(t);
+      return polar(r, fase + 120 * i);
+    }
+    const q = Math.min(1, tabela(SAIDA_D, i, t) / AB[i].dFim);
+    const a = FASE_SAIDA + 120 * i + tabela(SAIDA_D, i, t) + AB[i].corrA * q;
+    return polar(tabela(SAIDA_R, i, t) + AB[i].corrR * q, a);
+  };
+})();
+
+// Cria o indicador e inicia a animação. Só existe uma animação ativa por vez:
+// criar outra para a anterior, e o loop para sozinho quando o elemento sai da página
+// (balão trocado pela resposta, pelo cartão de compactação, por erro ou removido).
+let pararPensandoAtual = null;
+function criarPensando() {
+  if (pararPensandoAtual) pararPensandoAtual();
+
+  const VELOCIDADE = 1;
+  const CICLO = 8.02, T_INI = -0.32;
+  const FONTE = 16;                 // px (mesmo do .pensando)
+  const U = FONTE / 22;             // px por unidade
+
+  const el = document.createElement("span");
+  el.className = "pensando";
+  el.innerHTML = '<span class="pensando-dots"><span class="pensando-dot"></span><span class="pensando-dot"></span><span class="pensando-dot"></span></span><span class="pensando-rotulo"><span class="pensando-texto">Pensando</span><span class="pensando-tempo"></span></span>';
+  const dots = el.querySelectorAll(".pensando-dot"), tempoEl = el.querySelector(".pensando-tempo");
+
+  let id = 0, ativo = true, segMostrado = 0;
+  const inicio = performance.now();
+  // tempo ao lado do texto: "Pensando 5s", "Pensando 1 min 12s"
+  const mostrarTempo = (agora) => {
+    const s = Math.floor((agora - inicio) / 1000);
+    if (s === segMostrado) return;
+    segMostrado = s;
+    tempoEl.textContent = " " + (s < 60 ? s + "s" : Math.floor(s / 60) + " min " + (s % 60) + "s");
+  };
+  const parar = () => {
+    ativo = false;
+    cancelAnimationFrame(id);
+    if (pararPensandoAtual === parar) pararPensandoAtual = null;
+  };
+  const desenhar = (agora) => {
+    const seg = Math.max(0, agora - inicio) / 1000 * VELOCIDADE;
+    const t = T_INI + (seg % CICLO);
+    for (let i = 0; i < 3; i++) {
+      const [x, y] = posicaoPensando(i, t);
+      dots[i].style.transform = "translate(" + (x * U).toFixed(2) + "px, " + (y * U).toFixed(2) + "px)";
+    }
+  };
+  const quadro = (agora) => {
+    if (!ativo) return;
+    if (!el.isConnected) { parar(); return; }
+    desenhar(agora);
+    mostrarTempo(agora);
+    id = requestAnimationFrame(quadro);
+  };
+  desenhar(inicio);
+  id = requestAnimationFrame(quadro);
+  pararPensandoAtual = parar;
+  return el;
+}
+const ICO_GIRA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.5 9a9 9 0 0114.85-3.36L23 10M1 14l4.65 4.36A9 9 0 0020.5 15"/></svg>';
+const ESPERADO_RESUMO = 2000;   // tamanho típico do resumo em caracteres (usado só pra calcular a barra)
+
+// Lê uma resposta em streaming (SSE) e chama aoJson pra cada pedaço.
+async function lerSSE(r, aoJson) {
+  const rd = r.body.getReader(), dec = new TextDecoder();
+  let buf = "";
+  const linha = (l) => {
+    l = l.trim();
+    if (!l.startsWith("data:")) return;
+    const d = l.slice(5).trim();
+    if (!d || d === "[DONE]") return;
+    let j; try { j = JSON.parse(d); } catch (e) { return; }
+    aoJson(j);
+  };
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) { linha(buf.slice(0, i)); buf = buf.slice(i + 1); }
+  }
+  buf += dec.decode();
+  if (buf.trim()) linha(buf);
+}
+
+// Separa raciocínio e resposta de um texto que ainda pode estar chegando.
+function separarParcial(cru, racioCampo, vivo) {
+  let c = cru || "";
+  const achados = [];
+  c = c.replace(/<thought>([\s\S]*?)<\/thought>/gi, (_, t) => { achados.push(t.trim()); return ""; });
+  const ab = c.search(/<thought>/i);
+  if (ab >= 0) { achados.push(c.slice(ab + 9).trim()); c = c.slice(0, ab); }
+  else if (vivo) c = c.replace(/<(?:t(?:h(?:o(?:u(?:g(?:h(?:t)?)?)?)?)?)?)?$/i, "");
+  let racio = racioCampo || "";
+  if (achados.length) racio = (racio ? racio + "\n\n" : "") + achados.join("\n\n");
+  return { resposta: c.trim(), racio: racio.trim() };
+}
+
+// Revela o texto palavra por palavra (opacidade 0 -> 1). As primeiras "jaVistas" palavras aparecem direto.
+// Respostas longas são agrupadas em blocos de palavras pra não criar milhares de elementos animados.
+const REVELAR_PASSO = 22;      // ms entre uma palavra e a próxima
+const REVELAR_MAX = 1400;      // tempo máximo da revelação inteira (ms)
+const REVELAR_FADE = 420;      // duração da entrada de cada palavra (ms), igual ao CSS .pv
+const REVELAR_INICIO = 90;     // espera o "Pensando" começar a sumir antes da 1ª palavra (ms)
+const REVELAR_GRUPOS = 300;    // máximo de elementos animados por resposta
+const BLOCOS_INTEIROS = ".cb, .art, img, hr, :not(pre) > code";
+let revelarGeracao = 0;
+function revelarPalavras(raiz, balao, jaVistas) {
+  const unidades = [];
+  const andar = (n) => {
+    for (const c of Array.from(n.childNodes)) {
+      if (c.nodeType === 3) { if (c.data.trim()) unidades.push(c); }
+      else if (c.nodeType === 1) { if (c.matches(BLOCOS_INTEIROS)) unidades.push(c); else andar(c); }
+    }
+  };
+  andar(raiz);
+  const contar = (u) => u.nodeType === 3 ? u.data.split(/\s+/).filter(Boolean).length : 1;
+  const total = unidades.reduce((s, u) => s + contar(u), 0);
+  const novas = total - jaVistas;
+  if (novas <= 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) return total;
+
+  const tam = Math.max(1, Math.ceil(novas / REVELAR_GRUPOS));
+  const passo = Math.min(REVELAR_PASSO, REVELAR_MAX / Math.ceil(novas / tam));
+  const inicio = jaVistas ? 0 : REVELAR_INICIO;
+  const atraso = (g) => Math.round(inicio + Math.floor((g - jaVistas) / tam) * passo) + "ms";
+  const classe = tam === 1 ? "pv pvp" : "pv pvg";   // palavra sozinha sobe; grupos (respostas longas) só aparecem
+  let g = 0;
+  for (const u of unidades) {
+    if (u.nodeType === 1) {
+      if (g >= jaVistas) { u.classList.add("pv"); u.style.animationDelay = atraso(g); }
+      g++;
+      continue;
+    }
+    const frag = document.createDocumentFragment();
+    let atual = null, chave = -1;
+    for (const parte of u.data.split(/(\s+)/)) {
+      if (!parte) continue;
+      if (/^\s+$/.test(parte)) { (tam > 1 && atual || frag).appendChild(document.createTextNode(parte)); continue; }
+      if (g < jaVistas) { atual = null; frag.appendChild(document.createTextNode(parte)); g++; continue; }
+      const k = Math.floor((g - jaVistas) / tam);
+      if (!atual || k !== chave) {
+        atual = document.createElement("span"); atual.className = classe; atual.style.animationDelay = atraso(g);
+        frag.appendChild(atual); chave = k;
+      }
+      atual.appendChild(document.createTextNode(parte));
+      g++;
+    }
+    u.replaceWith(frag);
+  }
+
+  // terminou: tira os spans e devolve o texto normal (DOM leve, seleção e cópia sem pedaços)
+  const fim = Math.round(inicio + Math.floor((novas - 1) / tam) * passo) + REVELAR_FADE;
+  balao.style.setProperty("--revelar", fim - REVELAR_FADE + "ms");
+  balao.classList.add("revelando");
+  const ger = ++revelarGeracao;
+  raiz._revelar = ger;
+  setTimeout(() => {
+    if (raiz._revelar !== ger) return;
+    raiz.querySelectorAll("span.pvp, span.pvg").forEach(s => s.replaceWith(...s.childNodes));
+    raiz.querySelectorAll(".pv").forEach(e => { e.classList.remove("pv"); e.style.animationDelay = ""; });
+    raiz.normalize();
+    setTimeout(() => balao.classList.remove("revelando"), REVELAR_FADE);
+  }, fim + 50);
+  return total;
+}
+
+// Balão que vai sendo preenchido durante o streaming (o "Raciocínio" abre enquanto pensa e fecha quando a resposta começa).
+function criarSaida(balao) {
+  // o "Pensando" não some seco: fica por cima, saindo com fade, enquanto a resposta entra
+  const pens = balao.querySelector(":scope > .pensando");
+  for (const n of Array.from(balao.childNodes)) if (n !== pens) n.remove();
+  if (pens) { pens.classList.add("saindo"); setTimeout(() => pens.remove(), 260); }
+  let det = null, dv = null, fechou = false, ultimaResp = null, vistas = 0;
+  const corpo = document.createElement("div");
+  balao.insertBefore(corpo, pens);
+  return {
+    atualizar(resp, racio) {
+      if (racio && !det) {
+        det = document.createElement("details"); det.className = "rac"; det.open = true;
+        const sm = document.createElement("summary"); sm.textContent = "Raciocínio";
+        dv = document.createElement("div"); det.append(sm, dv);
+        balao.insertBefore(det, corpo);
+      }
+      if (det && racio) dv.innerHTML = md(racio);
+      if (resp && det && !fechou) { det.open = false; fechou = true; }
+      if (resp === ultimaResp) return;   // mesmo texto: não redesenha (senão a revelação recomeça)
+      ultimaResp = resp;
+      corpo.innerHTML = resp ? md(resp) : "";
+      vistas = resp ? revelarPalavras(corpo, balao, vistas) : 0;
+    }
+  };
+}
+
+// Cartão "Nexus está compactando a conversa..." (aparece no lugar dos pontinhos).
+function cartaoCompactar(balao) {
+  balao.innerHTML = '<div class="cartaoC"><div class="ct">' + ICO_GIRA + '<span>Nexus está compactando a conversa...</span></div>'
+    + '<p>Compactando nossa conversa para que possamos continuar conversando.</p><p class="aviso">Esse processo pode demorar de um a dois minutos.</p><div class="barra"><i></i></div><small>Compactação em andamento...</small></div>';
+  const card = balao.firstChild, barra = card.querySelector(".barra i"), sub = card.querySelector("small"), titulo = card.querySelector(".ct span");
+  let p = 0.03, real = false;
+  const mostrar = () => { barra.style.width = Math.round(p * 100) + "%"; };
+  mostrar();
+  // antes de chegar o primeiro pedaço do resumo, a barra anda bem devagar até ~35% (o modelo pode demorar pensando)
+  const t = setInterval(() => { if (!real && p < 0.35) { p += (0.35 - p) * 0.012; mostrar(); } }, 300);
+  return {
+    sub(x) { sub.textContent = x; },
+    chars(n) { real = true; const alvo = 0.35 + 0.6 * Math.min(1, n / ESPERADO_RESUMO); if (alvo > p) { p = alvo; mostrar(); } },
+    cancelar() { clearInterval(t); },
+    async pronto() { clearInterval(t); p = 1; mostrar(); card.classList.add("fim"); titulo.textContent = "Conversa compactada"; sub.textContent = "Pronto, pode continuar."; await sleep(900); balao.replaceChildren(criarPensando()); },
+    async falhou() { clearInterval(t); card.classList.add("fim"); titulo.textContent = "Não deu pra compactar agora"; sub.textContent = "Seguindo com a conversa inteira."; await sleep(1500); balao.replaceChildren(criarPensando()); },
+  };
+}
+
+// Botões abaixo de cada resposta: copiar e compartilhar
+const ICO_COMPART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
+async function copiarTexto(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (_) {}
+  try {
+    const ta = document.createElement("textarea"); ta.value = t; ta.style.cssText = "position:fixed;opacity:0;top:0";
+    document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok;
+  } catch (_) { return false; }
+}
+function addAcoes(balao, t) {
+  if (!t || balao.querySelector(".acoes")) return;
+  const box = document.createElement("div"); box.className = "acoes";
+  const mk = (icone, rotulo, fn) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "acao"; b.title = rotulo; b.setAttribute("aria-label", rotulo); b.innerHTML = icone;
+    b.onclick = async () => {
+      const ok = await fn();
+      if (!ok) return;
+      b.innerHTML = CHECK; b.classList.add("ok");
+      clearTimeout(b._t); b._t = setTimeout(() => { b.innerHTML = icone; b.classList.remove("ok"); }, 1800);
+    };
+    return b;
+  };
+  box.append(
+    mk(ICO_COPIA, "Copiar resposta", () => copiarTexto(t)),
+    mk(ICO_COMPART, "Compartilhar", async () => {
+      if (navigator.share) { try { await navigator.share({ text: t }); return true; } catch (e) { if (e.name === "AbortError") return false; } }
+      return copiarTexto(t);   // sem menu de compartilhar neste navegador: copia
+    })
+  );
+  if (window.speechSynthesis) {
+    const o = document.createElement("button"); o.type = "button"; o.className = "acao"; o.title = "Ouvir resposta"; o.setAttribute("aria-label", "Ouvir resposta"); o.innerHTML = ICO_OUVIR;
+    o.onclick = () => lerEmVoz(t, o); box.appendChild(o);
+  }
+  balao.appendChild(box);
+}
+
+// Indicador de contexto livre (canto superior direito)
+const CIRC = 2 * Math.PI * 15;
+function tokensAtuais() {
+  const ult = historico[historico.length - 1];
+  if (ultimoPrompt > 0) return ultimoPrompt + estimar(ultimaResposta) + (historico.length > 1 && ult.role === "user" ? custoMsg(ult) : 0);
+  return estimarMsgs(montarContexto());
+}
+function atualizarContexto() {
+  const usado = tokensAtuais();
+  const livre = Math.max(0, Math.min(1, 1 - usado / LIMITE_TOKENS));
+  $("ctxTxt").textContent = Math.round(livre * 100) + "%";
+  const arco = $("ctxArco");
+  arco.style.strokeDasharray = (CIRC * livre) + " " + CIRC;
+  arco.style.stroke = livre > 0.5 ? "#6bd68a" : livre > 0.2 ? "#f0b84a" : "#ff6b6b";
+  $("ctxBtn").dataset.usado = usado;
+}
+$("ctxBtn").onclick = (e) => {
+  e.stopPropagation();
+  const usado = +$("ctxBtn").dataset.usado || 0, f = (n) => Math.round(n).toLocaleString("pt-BR");
+  statusEl.textContent = "Contexto: ~" + f(usado) + " de " + f(LIMITE_TOKENS) + " tokens usados. Passando disso, o Nexus compacta sozinho.";
+};
+
+async function resumirComFallback(entrada, chave, sinal, card) {
+  for (let i = 0; i < ORDEM_RESUMO.length; i++) {
+    const m = ORDEM_RESUMO[i];
+    statusEl.textContent = "Resumindo conversa antiga (" + m + ")...";
+    if (card) card.sub(i ? "Tentando outro modelo (" + m + ")..." : "Compactação em andamento...");
+    try {
+      const pedir = (comEsforco) => fetchProxy(URL_API, {
+        method: "POST",
+        signal: sinal,
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + chave },
+        body: JSON.stringify(Object.assign({
+          model: m,
+          stream: true,
+          messages: [
+            { role: "system", content: PROMPT_RESUMIDOR },
+            { role: "user", content: entrada },
+          ],
+        }, comEsforco ? { reasoning_effort: "low" } : {})),   // resumir é tarefa simples: não precisa pensar muito
+      });
+      let r = await pedir(true);
+      if (r.status === 400) r = await pedir(false);
+      if (!r.ok) continue;
+      let cru = "";
+      await lerSSE(r, (j) => {
+        const d = j.choices?.[0]?.delta; if (!d) return;
+        let c = d.content; if (Array.isArray(c)) c = c.map(p => p.text || "").join("");
+        if (c) { cru += c; if (card) card.chars(cru.length); }
+      });
+      const t = separarParcial(cru, "", false).resposta;
+      if (t) return t;
+    } catch (e) {
+      if (e.name === "AbortError") throw e;
+    }
+  }
+  return "";
+}
+
+// Chamada com a pergunta atual já no fim do historico (ainda sem resposta).
+async function compactarSeNecessario(pergunta, chave, sinal, meu, balao) {
+  const n = historico.length - 2;          // mensagens fechadas (sem o system e sem a pergunta atual); sempre par
+  if (n - 2 <= ctxInicio) return;          // nada além da última troca pra resumir
+
+  const tokens = ultimoPrompt > 0
+    ? ultimoPrompt + estimar(ultimaResposta) + estimar(pergunta) + estimarFotos(historico[historico.length - 1])
+    : estimarMsgs(montarContexto());
+  if (tokens <= LIMITE_TOKENS) return;
+  if (esperaResumo > 0) { esperaResumo--; return; }   // o resumo falhou há pouco: não insiste a cada mensagem
+
+  // Quantas mensagens recentes ficam inteiras: pelo menos 2 (a última troca), até MANTER_FINAIS, em pares,
+  // sem passar de ALVO_MANTER tokens. Se as recentes são enormes, uma fatia maior vai pro resumo.
+  let manter = 0, acc = 0;
+  for (let p = n - 2; p >= ctxInicio && manter < MANTER_FINAIS; p -= 2) {
+    const custo = custoMsg(historico[1 + p]) + custoMsg(historico[1 + p + 1]);
+    if (manter >= 2 && acc + custo > ALVO_MANTER) break;
+    acc += custo; manter += 2;
+  }
+  const fim = n - manter;                  // as mensagens [ctxInicio, fim) vão pro resumo
+  if (fim <= ctxInicio) return;
+
+  // Códigos vigentes: os últimos blocos de código longos entre as mensagens antigas, até MAX_CODIGOS e MAX_TOKENS_CODIGOS.
+  const novos = []; let tokCod = 0;
+  for (let i = fim - 1; i >= 0 && novos.length < MAX_CODIGOS; i--) {
+    const c = historico[1 + i].content;
+    if (!ehCodigoLongo(c)) continue;
+    if (novos.length && tokCod + estimar(c) > MAX_TOKENS_CODIGOS) break;
+    novos.unshift(i); tokCod += estimar(c);
+  }
+
+  // Códigos que estavam guardados e perderam o lugar entram no resumo só como menção.
+  const indices = codigoIdxs.filter(i => i < ctxInicio && !novos.includes(i));
+  for (let i = ctxInicio; i < fim; i++) indices.push(i);
+
+  const transcricao = indices.map(i => {
+    const m = historico[1 + i];
+    const quem = m.role === "user" ? "Usuário" : "Assistente";
+    const nota = novos.includes(i) ? " (o código completo continua disponível ao assistente)" : "";
+    return quem + ": " + descreverLongo(m.content) + notaFotos(m) + nota;
+  }).join("\n\n");
+
+  let entrada = "";
+  if (resumo) entrada += "RESUMO ANTERIOR (atualize e incorpore, sem duplicar):\n" + resumo + "\n\n";
+  entrada += "MENSAGENS PARA RESUMIR:\n" + transcricao;
+
+  const card = cartaoCompactar(balao);
+  let novo = "";
+  try { novo = await resumirComFallback(entrada, chave, sinal, card); }
+  catch (e) { card.cancelar(); throw e; }
+  if (meu !== sessaoId) { card.cancelar(); return; }   // a conversa mudou no meio
+  if (!novo) { esperaResumo = ESPERA_FALHA; await card.falhou(); return; }  // falhou: segue com o histórico completo e espera um pouco
+  resumo = novo; ctxInicio = fim; codigoIdxs = novos;
+  ultimoPrompt = 0; ultimaResposta = "";
+  await card.pronto();
+}
+
+// regen = true: gera outra versão da última resposta (a pergunta já está no histórico).
+async function perguntar(pergunta, regen, fotos, extra) {
+  const chave = _k(), meu = sessaoId;
+  if (!conversaId) conversaId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  document.body.classList.add("temMsg");
+  ocupar(true);
+  let balao, alvo = null, mUser = null;
+  if (regen) {
+    alvo = exibicao[exibicao.length - 1];
+    balao = balaoDe(alvo);
+    historico.pop();   // tira a resposta atual; a pergunta fica no fim
+    balao.classList.remove("erro");
+    balao.replaceChildren(criarPensando());
+    seguirResposta(balao);
+  } else {
+    texto.value = ""; ajustarAltura();
+    // nova pergunta: as versões da resposta anterior não podem mais ser trocadas, fica só a escolhida
+    const ant = exibicao[exibicao.length - 1];
+    if (ant && ant.versoes) { delete ant.versoes; delete ant.atual; }
+    chat.querySelectorAll(".versoes").forEach(x => x.remove());
+    fotos = fotos || [];
+    mUser = { role: "user", content: pergunta };
+    if (fotos.length) mUser.imgs = fotos.map(f => f.mini);
+    if (extra) { mUser.txt = extra.txt; mUser.cl = extra.cl; }
+    addMsgUser(mUser, fotos.map(f => f.full), true)._m = mUser;
+    historico.push({ role: "user", content: pergunta, imgs: mUser.imgs, full: fotos.map(f => f.full), dims: fotos.map(f => [f.w, f.h]) });
+    balao = addMsg("bot", undefined, true);
+    balao.replaceChildren(criarPensando());
+  }
+  let resposta = "", racio = "", falhou = false, uso = 0, usado = "", msgErro = "";
+  let cru = "", racioCampo = "", ui = null, acabou = false, pendente = false;
+  controle = new AbortController();
+  const sinal = controle.signal;
+
+  const chamar = (m, nivel) => fetchProxy(URL_API, {
+    method: "POST",
+    signal: sinal,
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + chave },
+    body: JSON.stringify(Object.assign({
+      model: m,
+      messages: montarContexto(),
+      stream: true,
+    }, nivel >= 1 ? { reasoning_effort: pensar } : {},
+       nivel >= 2 ? { extra_body: { google: { thinking_config: { include_thoughts: true } } } } : {})),
+  });
+
+  const lista = modelo === "auto" ? ORDEM_AUTO : [modelo];
+
+  try {
+    atualizarContexto();
+    await compactarSeNecessario(pergunta, chave, sinal, meu, balao);
+    atualizarContexto();
+    let r = null;
+    for (let i = 0; i < lista.length; i++) {
+      usado = lista[i];
+      statusEl.textContent = "Pensando (" + usado + ")...";
+      r = await chamar(usado, 2);
+      if (r.status === 400) r = await chamar(usado, 1);
+      if (r.status === 400) r = await chamar(usado, 0);
+      if (r.ok) break;
+      if ([429, 500, 503, 404].includes(r.status) && i < lista.length - 1) {
+        statusEl.textContent = usado + " indisponível, tentando " + lista[i + 1] + "...";
+        continue;
+      }
+      break;
+    }
+
+    if (!r.ok) {
+      let detalhe = "";
+      try { detalhe = (await r.text()).slice(0, 300); } catch (e) {}
+      const dica = (r.status === 400 || r.status === 401 || r.status === 403) ? " (acesso negado pelo servidor ou pelo Google)"
+                 : r.status === 429 ? " (limite de uso atingido, espere uns 30 segundos)"
+                 : r.status === 503 ? " (Google sobrecarregado, tente de novo em instantes)"
+                 : r.status === 404 ? " (modelo não encontrado)" : "";
+      throw new Error("HTTP " + r.status + dica + " [" + usado + "] " + detalhe);
+    }
+
+    statusEl.textContent = "Respondendo (" + usado + ")...";
+    let ultimaPintura = 0;
+    const pintar = () => {
+      pendente = false; ultimaPintura = performance.now();
+      if (acabou) return;
+      const s = separarParcial(cru, racioCampo, true);
+      resposta = s.resposta; racio = s.racio;
+      if (!ui) ui = criarSaida(balao);
+      ui.atualizar(resposta, racio);
+      seguirResposta(balao);
+    };
+    await lerSSE(r, (j) => {
+      if (j.usage && j.usage.prompt_tokens) uso = j.usage.prompt_tokens;
+      const d = j.choices?.[0]?.delta; if (!d) return;
+      let c = d.content; if (Array.isArray(c)) c = c.map(p => p.text || "").join("");
+      const rc = d.reasoning_content || d.reasoning || "";
+      if (c) cru += c;
+      if (rc) racioCampo += rc;
+      if ((c || rc) && !pendente) { pendente = true; setTimeout(() => requestAnimationFrame(pintar), Math.max(0, 110 - (performance.now() - ultimaPintura))); }
+    });
+    acabou = true;
+    const s = separarParcial(cru, racioCampo, false);
+    resposta = s.resposta; racio = s.racio;
+    if (!resposta) throw new Error("Resposta vazia (o modelo não devolveu texto).");
+    if (!ui) ui = criarSaida(balao);
+    ui.atualizar(resposta, racio);
+    addAcoes(balao, resposta);
+    marcarUltima(balao, usado);
+    seguirResposta(balao);
+    statusEl.textContent = "";
+  } catch (e) {
+    acabou = true;
+    const s = separarParcial(cru, racioCampo, false);
+    if (s.resposta) {   // já tinha chegado texto: mantém o que veio
+      resposta = s.resposta; racio = s.racio;
+      if (!ui) ui = criarSaida(balao);
+      ui.atualizar(resposta, racio);
+      addAcoes(balao, resposta);
+      statusEl.textContent = e.name === "AbortError" ? "Parado." : "Conexão caiu: resposta incompleta.";
+    } else if (e.name === "AbortError") { balao.textContent = "(parado)"; statusEl.textContent = ""; }
+    else { falhou = true; msgErro = e.message; balao.textContent = "Erro: " + e.message; balao.classList.add("erro"); statusEl.textContent = ""; }
+  }
+  if (meu !== sessaoId) return; // a conversa foi reiniciada no meio
+  if (resposta) {
+    historico.push({ role: "assistant", content: resposta });
+    ultimoPrompt = uso; ultimaResposta = resposta;
+    if (regen) {
+      if (!alvo.versoes) { alvo.versoes = [{ content: alvo.content, racio: alvo.racio, modelo: alvo.modelo }]; }
+      alvo.versoes.push({ content: resposta, racio, modelo: usado });
+      alvo.atual = alvo.versoes.length - 1;
+      alvo.content = resposta; alvo.racio = racio; alvo.modelo = usado;
+    } else {
+      const mBot = { role: "assistant", content: resposta, racio, modelo: usado };
+      balao._m = mBot;
+      exibicao.push(mUser, mBot);
+    }
+    guardar();
+    atualizarContexto();
+  } else if (regen) {
+    // não veio outra versão (erro ou parou antes de chegar texto): volta a resposta que estava
+    historico.push({ role: "assistant", content: alvo.content });
+    balao.classList.remove("erro");
+    montarResposta(balao, alvo.content, alvo.racio); addAcoes(balao, alvo.content); marcarUltima(balao, alvo.modelo);
+    if (falhou) statusEl.textContent = "Não deu pra gerar outra resposta. " + msgErro;
+    atualizarContexto();
+  } else { historico.pop(); atualizarContexto(); }
+  ocupar(false);
+  controlesUltima();
+  if (falhou) document.body.classList.add("erro");
+  if (matchMedia("(pointer: fine)").matches) texto.focus();   // só no PC: no celular não abre o teclado sozinho
+}
+
+$("form").onsubmit = (ev) => {
+  ev.preventDefault();
+  const digitado = texto.value.trim();
+  if ((!digitado && !anexos.length && !colados.length) || ocupado || processando) return;
+  pararVoz();
+  const fotos = anexos.slice(), cols = colados.slice();
+  if (editNo) { const no = editNo; sairEdicao(false); cortarEm(no); }
+  anexos = []; colados = []; desenharBandeja(); somarHoje(fotos.filter(f => f.nova).length);
+  // O texto colado vai junto na mensagem, como texto normal (o modelo lê tudo); o cartão só esconde o "paredão" na tela.
+  perguntar([digitado].filter(Boolean).concat(cols).join("\n\n"), false, fotos, cols.length ? { txt: digitado, cl: cols.map(c => c.length) } : null);
+};
+
+// ---------- Versões da última resposta (regenerar) ----------
+const MAX_VERSOES = 5;   // a original + 4 regenerações
+const ICO_REGEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 11-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
+const ICO_ESQ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>';
+const ICO_DIR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+function balaoDe(m) { return Array.from(chat.querySelectorAll(".msg.bot")).find(b => b._m === m) || null; }
+// nome do modelo + aviso: só na resposta mais recente
+function marcarUltima(balao, modelo) {
+  chat.querySelectorAll(".modeloTag, .avisoTag").forEach(x => x.remove());
+  const caixaAcoes = balao.querySelector(".acoes");
+  if (!caixaAcoes) return;
+  if (modelo) { const tag = document.createElement("span"); tag.className = "modeloTag"; tag.textContent = modelo; caixaAcoes.appendChild(tag); }
+  const av = document.createElement("div"); av.className = "avisoTag"; av.textContent = "O Nexus usa modelos de IA e pode errar. Confira o que for importante.";
+  caixaAcoes.insertAdjacentElement("afterend", av);
+}
+function controlesUltima() {
+  chat.querySelectorAll(".versoes").forEach(x => x.remove());
+  const m = exibicao[exibicao.length - 1];
+  if (!m || m.role !== "assistant") return;
+  const balao = balaoDe(m), acoes = balao && balao.querySelector(".acoes");
+  if (!acoes || chat.lastElementChild !== balao) return;   // depois dela ficou uma pergunta que falhou: não oferece
+  const total = m.versoes ? m.versoes.length : 1, i = m.versoes ? m.atual : 0;
+  const box = document.createElement("div"); box.className = "versoes";
+  const mk = (cls, icone, rotulo, desligado, fn) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "acao " + cls; b.title = rotulo; b.setAttribute("aria-label", rotulo); b.innerHTML = icone;
+    b.disabled = desligado; b.onclick = fn; return b;
+  };
+  box.appendChild(mk("regen", ICO_REGEN, total >= MAX_VERSOES ? "Limite de regenerações atingido" : "Regenerar", total >= MAX_VERSOES, regenerar));
+  if (total > 1) {
+    const cont = document.createElement("span"); cont.className = "cont"; cont.textContent = (i + 1) + "/" + total;
+    box.append(
+      mk("ant", ICO_ESQ, "Versão anterior", i === 0, () => trocarVersao(m, i - 1)),
+      cont,
+      mk("prox", ICO_DIR, "Próxima versão", i === total - 1, () => trocarVersao(m, i + 1))
+    );
+  }
+  acoes.insertBefore(box, acoes.querySelector(".modeloTag"));   // junto do copiar/compartilhar, antes do nome do modelo
+}
+function trocarVersao(m, n) {
+  if (ocupado || !m.versoes || !m.versoes[n] || m !== exibicao[exibicao.length - 1]) return;
+  const v = m.versoes[n], balao = balaoDe(m);
+  m.atual = n; m.content = v.content; m.racio = v.racio; m.modelo = v.modelo;
+  historico[historico.length - 1].content = v.content;   // a próxima pergunta vai com a versão que está na tela
+  ultimaResposta = v.content;
+  montarResposta(balao, v.content, v.racio); addAcoes(balao, v.content); marcarUltima(balao, v.modelo);
+  controlesUltima(); guardar(); atualizarContexto();
+}
+function regenerar() {
+  if (ocupado || editNo) return;
+  const m = exibicao[exibicao.length - 1], q = exibicao[exibicao.length - 2];
+  if (!m || m.role !== "assistant" || !q || (m.versoes ? m.versoes.length : 1) >= MAX_VERSOES) return;
+  perguntar(q.content, true);
+}
+
+// ---------- Segurar mensagem do usuário: Copiar / Editar ----------
+let alvoMenu = null, timerToque = 0, toqueX = 0, toqueY = 0, ultimoMenuTs = 0;
+function abrirMenuMsg(no) {
+  const menu = $("menuMsg");
+  if (alvoMenu === no && menu.classList.contains("aberto")) return;
+  fecharMenuMsg();
+  alvoMenu = no; no.classList.add("segurado"); ultimoMenuTs = Date.now();
+  $("mmCopiar").hidden = !(no._m && no._m.content);
+  $("mmEditar").hidden = ocupado || !exibicao.includes(no._m);
+  menu.classList.add("aberto");
+  const r = no.getBoundingClientRect(), mw = menu.offsetWidth, mh = menu.offsetHeight;
+  const limite = rodapeEl.getBoundingClientRect().top - 8;
+  let top = r.bottom + 8;
+  if (top + mh > limite) top = Math.max(8, r.top - mh - 8);   // sem espaço embaixo: abre em cima
+  menu.style.top = top + "px";
+  menu.style.left = Math.max(8, Math.min(innerWidth - mw - 8, r.right - mw)) + "px";
+}
+function fecharMenuMsg() {
+  $("menuMsg").classList.remove("aberto");
+  if (alvoMenu) alvoMenu.classList.remove("segurado");
+  alvoMenu = null;
+}
+const cancelarToque = () => { clearTimeout(timerToque); timerToque = 0; };
+chat.addEventListener("pointerdown", (e) => {
+  const u = e.target.closest(".msg.user");
+  if (!u || e.pointerType === "mouse") return;   // no mouse: botão direito (contextmenu)
+  toqueX = e.clientX; toqueY = e.clientY;
+  cancelarToque();
+  timerToque = setTimeout(() => { timerToque = 0; abrirMenuMsg(u); }, 450);
+});
+chat.addEventListener("pointermove", (e) => { if (timerToque && Math.hypot(e.clientX - toqueX, e.clientY - toqueY) > 10) cancelarToque(); });
+chat.addEventListener("pointerup", cancelarToque);
+chat.addEventListener("pointercancel", cancelarToque);
+chat.addEventListener("contextmenu", (e) => {
+  const u = e.target.closest(".msg.user"); if (!u) return;
+  e.preventDefault(); cancelarToque(); abrirMenuMsg(u);
+});
+chat.addEventListener("scroll", () => { cancelarToque(); fecharMenuMsg(); }, { passive: true });
+document.addEventListener("pointerdown", (e) => { if (alvoMenu && !$("menuMsg").contains(e.target)) fecharMenuMsg(); }, true);
+$("mmCopiar").onclick = async () => {
+  const no = alvoMenu; if (!no) return;
+  const ok = await copiarTexto(no._m ? no._m.content : no.textContent);
+  statusEl.textContent = ok ? "Mensagem copiada." : "Não deu pra copiar.";
+  setTimeout(() => { if (statusEl.textContent === "Mensagem copiada." || statusEl.textContent === "Não deu pra copiar.") statusEl.textContent = ""; }, 1500);
+  fecharMenuMsg();
+};
+$("mmEditar").onclick = () => { const no = alvoMenu; fecharMenuMsg(); if (no) entrarEdicao(no); };
+
+// ---------- Modo edição ----------
+let editNo = null, rascunho = "", rascunhoAnexos = [], rascunhoColados = [];
+function entrarEdicao(no) {
+  if (ocupado || !exibicao.includes(no._m)) return;
+  if (!editNo) { rascunho = texto.value; rascunhoAnexos = anexos; rascunhoColados = colados; }   // guarda o que estava escrito pra devolver se cancelar
+  else editNo.classList.remove("editAlvo");
+  editNo = no; no.classList.add("editAlvo");
+  document.body.classList.add("editando");
+  const hk = historico[1 + exibicao.indexOf(no._m)];
+  anexos = (no._m.imgs || []).map((mini, i) => ({ mini, full: (hk && hk.full && hk.full[i]) || mini, w: hk && hk.dims ? hk.dims[i][0] : 0, h: hk && hk.dims ? hk.dims[i][1] : 0, nova: false }));
+  desenharBandeja();
+  colados = colsDe(no._m); desenharBandeja();
+  texto.value = no._m.cl ? (no._m.txt || "") : no._m.content; ajustarAltura(); atualizarBotao();
+  texto.focus(); texto.setSelectionRange(texto.value.length, texto.value.length);
+}
+function sairEdicao(restaurar) {
+  if (!editNo) return;
+  editNo.classList.remove("editAlvo"); editNo = null;
+  document.body.classList.remove("editando");
+  if (restaurar) { texto.value = rascunho; anexos = rascunhoAnexos; colados = rascunhoColados; desenharBandeja(); ajustarAltura(); }
+  rascunho = ""; rascunhoAnexos = []; rascunhoColados = [];
+}
+$("editX").onclick = () => sairEdicao(true);
+// apaga da mensagem editada em diante (tela, histórico e resumo)
+function cortarEm(no) {
+  const k = exibicao.indexOf(no._m);
+  if (k < 0) return;
+  for (let n = no; n; ) { const prox = n.nextElementSibling; if (n.classList.contains("msg")) n.remove(); n = prox; }
+  exibicao.length = k; historico.length = 1 + k;
+  if (k === 0) { const c = conversas.find(x => x.id === conversaId); if (c && !c.renomeada) c.titulo = ""; }   // editou a 1ª: o título acompanha
+  if (ctxInicio > k) zerarResumo();   // o resumo incluía mensagens que saíram: recomeça sem ele
+  else { codigoIdxs = codigoIdxs.filter(i => i < k); ultimoPrompt = 0; ultimaResposta = ""; }
+  chat.querySelectorAll(".modeloTag, .avisoTag").forEach(x => x.remove());
+  guardar(); atualizarContexto();
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { fecharMenuMsg(); sairEdicao(true); } });
+
+$("parar").onclick = () => { if (controle) controle.abort(); };
+
+texto.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!enviar.disabled) $("form").requestSubmit(); }
+});
+// ---------- Imagens anexadas ----------
+const MAX_IMGS = 3, RECENTES_FULL = 4, MAX_MINIS = 6, CHAVE_IMG = "nexus_img_dia";
+// Quanto mais imagens já foram enviadas hoje, mais forte a compressão (max = limite em caracteres do base64).
+const NIVEIS_IMG = [
+  { ate: 6,  lado: 1280, q: .82, max: 300000, mini: 320, maxMini: 22000 },
+  { ate: 12, lado: 1024, q: .76, max: 200000, mini: 320, maxMini: 22000 },
+  { ate: 20, lado: 896,  q: .68, max: 140000, mini: 288, maxMini: 18000 },
+  { ate: 30, lado: 704,  q: .58, max: 90000,  mini: 256, maxMini: 14000 },
+  { ate: Infinity, lado: 576, q: .50, max: 60000, mini: 256, maxMini: 14000 },
+];
+const nivelDe = (n) => NIVEIS_IMG.findIndex(x => n < x.ate);
+function hojeStr() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function contagemHoje() { try { const o = JSON.parse(localStorage.getItem(CHAVE_IMG) || "null"); return o && o.d === hojeStr() ? (o.n | 0) : 0; } catch (e) { return 0; } }
+function somarHoje(k) { if (!k) return; try { localStorage.setItem(CHAVE_IMG, JSON.stringify({ d: hojeStr(), n: contagemHoje() + k })); } catch (e) {} }
+
+function redim(fonte, lado, q) {
+  const w0 = fonte.naturalWidth || fonte.width, h0 = fonte.naturalHeight || fonte.height;
+  const k = Math.min(1, lado / Math.max(w0, h0));
+  const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+  const tela = document.createElement("canvas"); tela.width = w; tela.height = h;
+  const g = tela.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);   // PNG transparente vira fundo branco
+  g.imageSmoothingQuality = "high"; g.drawImage(fonte, 0, 0, w, h);
+  return { url: tela.toDataURL("image/jpeg", q), w, h };
+}
+async function abrirFonte(file) {
+  try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) {}
+  return new Promise((ok, no) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(u); ok(im); };
+    im.onerror = () => { URL.revokeObjectURL(u); no(new Error("imagem")); };
+    im.src = u;
+  });
+}
+async function comprimirImagem(file, n) {
+  if (file.size > 40e6) throw new Error("arquivo grande");
+  const N = NIVEIS_IMG[nivelDe(n)], src = await abrirFonte(file);
+  const pw = src.naturalWidth || src.width, ph = src.naturalHeight || src.height;
+  if (!pw || !ph || pw * ph > 80e6) { if (src.close) src.close(); throw new Error("dimensões inválidas"); }   // bomba de descompressão
+  let lado = N.lado, q = N.q, r = redim(src, lado, q);
+  for (let t = 0; r.url.length > N.max && t < 10; t++) { if (q > .44) q -= .06; else lado = Math.round(lado * .85); r = redim(src, lado, q); }
+  let lm = N.mini, qm = .6, m = redim(src, lm, qm);
+  for (let t = 0; m.url.length > N.maxMini && t < 6; t++) { if (qm > .4) qm -= .07; else lm = Math.round(lm * .85); m = redim(src, lm, qm); }
+  if (src.close) src.close();
+  return { full: r.url, mini: m.url, w: r.w, h: r.h };
+}
+
+// Estimativas de tokens (a contagem real vem da API depois da resposta)
+function estimarFotos(h) {
+  const n = (h.imgs || []).length; if (!n) return 0;
+  if (!h.full) return 258 * n;
+  return h.dims ? h.dims.reduce((s, d) => s + 258 * Math.ceil(d[0] / 768) * Math.ceil(d[1] / 768), 0) : 1032 * n;
+}
+function custoMsg(h) { return estimar(h.content) + estimarFotos(h); }
+function estimarMsgs(ms) {
+  let t = 0;
+  ms.forEach(m => {
+    if (typeof m.content === "string") t += estimar(m.content);
+    else m.content.forEach(p => { t += p.type === "text" ? estimar(p.text) : (p.image_url.url.length > 40000 ? 1000 : 258); });
+  });
+  return t;
+}
+function notaFotos(h) { const n = (h.imgs || []).length || h.nimgs || 0; return n ? " [enviou " + n + " imagem(ns)]" : ""; }
+// Mensagem no formato da API. modo: "full" (imagem inteira), "mini" (miniatura) ou "fora" (só um aviso em texto).
+function paraAPI(h, modo) {
+  const fotos = modo === "full" && h.full && h.full.length ? h.full : modo === "mini" ? (h.imgs || []) : [];
+  if (h.role !== "user" || !fotos.length) {
+    const n = (h.imgs || []).length || h.nimgs || 0;
+    const falta = h.role === "user" && n ? "\n\n[O usuário enviou " + n + " imagem(ns) aqui; não estão mais no contexto.]" : "";
+    return { role: h.role, content: falta ? (h.content + falta).trim() : h.content };
+  }
+  const partes = [];
+  if (h.content) partes.push({ type: "text", text: h.content });
+  fotos.forEach(u => partes.push({ type: "image_url", image_url: { url: u } }));
+  return { role: "user", content: partes };
+}
+
+function addMsgUser(m, fulls, suave) {
+  const d = addMsg("user", m.cl ? (m.txt || "") : m.content, suave), n = (m.imgs || []).length;
+  if (n || m.nimgs) {
+    const g = document.createElement("div"); g.className = "fotos" + (n === 1 ? " uma" : "");
+    if (m.content) g.style.marginBottom = "8px";
+    if (n) m.imgs.forEach((u, i) => { const im = document.createElement("img"); im.src = u; im.alt = "Imagem enviada"; im._full = (fulls && fulls[i]) || u; g.appendChild(im); });
+    else { const c = document.createElement("span"); c.className = "semFoto"; c.textContent = "📷 " + m.nimgs + (m.nimgs > 1 ? " imagens" : " imagem"); g.appendChild(c); }
+    d.prepend(g);
+  }
+  if (m.cl) colsDe(m).forEach((t, i) => { const c = chipBolha(t); c.style.marginTop = (m.txt || n || m.nimgs || i ? 8 : 0) + "px"; d.appendChild(c); });
+  return d;
+}
+// Tela cheia: a imagem "voa" da miniatura até o centro (e volta ao fechar).
+let lupaUrl = "", lupaOrigem = null, lupaTempo = 0;
+function deOrigem(o, f) {   // transform + recorte que fazem a imagem final parecer a miniatura quadrada
+  const lado = Math.min(f.width, f.height), s = o.width / lado;
+  return { t: "translate(" + (o.left + o.width / 2 - f.left - f.width / 2) + "px," + (o.top + o.height / 2 - f.top - f.height / 2) + "px) scale(" + s + ")",
+           c: "inset(" + (f.height - lado) / 2 + "px " + (f.width - lado) / 2 + "px round " + 14 / s + "px)" };
+}
+function abrirLupa(u, origem) {
+  const l = $("lupa"), im = $("lupaImg"); lupaUrl = u; lupaOrigem = origem || null; clearTimeout(lupaTempo);
+  resetZoom(); im.src = u;
+  im.style.transition = "none"; im.style.transform = ""; im.style.clipPath = "";
+  l.classList.remove("vis", "limpo"); l.classList.add("aberta");
+  (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => {
+    try {   // fundo: miniatura de 48 px, esticada e borrada UMA vez num canvas (liso, sem filtro pesado durante o zoom)
+      const r = im.naturalHeight / im.naturalWidth, c1 = document.createElement("canvas"), c2 = document.createElement("canvas");
+      c1.width = 48; c1.height = Math.max(1, Math.round(48 * r)); c1.getContext("2d").drawImage(im, 0, 0, c1.width, c1.height);
+      c2.width = 240; c2.height = Math.max(1, Math.round(240 * r));
+      const g = c2.getContext("2d"); g.imageSmoothingQuality = "high"; g.filter = "blur(14px)"; g.drawImage(c1, -24, -24, c2.width + 48, c2.height + 48);
+      $("lupaBg").src = c2.toDataURL("image/jpeg", .75);
+    } catch (e) { $("lupaBg").src = u; }
+    const nw = im.naturalWidth || 1, nh = im.naturalHeight || 1, k = Math.min(innerWidth / nw, (innerHeight - 190) / nh);
+    im.style.width = Math.round(nw * k) + "px"; im.style.height = Math.round(nh * k) + "px";
+    const o = origem && origem.isConnected && origem.getBoundingClientRect(), f = im.getBoundingClientRect();
+    if (o && o.width && f.width) { const d = deOrigem(o, f); im.style.transform = d.t; im.style.clipPath = d.c; void im.offsetWidth; }
+    im.style.transition = "transform .42s cubic-bezier(.2,.8,.2,1), clip-path .42s cubic-bezier(.2,.8,.2,1)";
+    im.style.transform = ""; im.style.clipPath = "inset(0px 0px round 0px)";
+    l.classList.add("vis");
+  });
+}
+function fecharLupa() {
+  const l = $("lupa"), im = $("lupaImg");
+  if (!l.classList.contains("aberta") || !l.classList.contains("vis")) return;
+  resetZoom();
+  const o = lupaOrigem && lupaOrigem.isConnected && lupaOrigem.getBoundingClientRect(), f = im.getBoundingClientRect();
+  if (o && o.width && f.width && o.bottom > 0 && o.top < innerHeight) { const d = deOrigem(o, f); im.style.transform = d.t; im.style.clipPath = d.c; }
+  l.classList.remove("vis");
+  lupaTempo = setTimeout(() => { l.classList.remove("aberta"); im.style.transition = "none"; im.style.transform = ""; im.style.clipPath = ""; }, 430);
+}
+let _ta = 0;
+function avisoLupa(t) { const e = $("lupaToast"); e.textContent = t; e.classList.add("on"); clearTimeout(_ta); _ta = setTimeout(() => e.classList.remove("on"), 1600); }
+const blobDe = async (u) => (await fetch(u)).blob();
+function comoPng(u) {
+  return new Promise((ok, no) => { const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext("2d").drawImage(im, 0, 0); c.toBlob(b => b ? ok(b) : no(new Error("png")), "image/png"); }; im.onerror = no; im.src = u; });
+}
+$("lupa").onclick = (e) => { if (moveu) { moveu = false; return; } if (!e.target.closest(".lupaAcoes, #lupaX")) $("lupa").classList.toggle("limpo"); };   // tocar na foto esconde/mostra os botões
+$("lupaX").onclick = fecharLupa;
+$("lupaComp").onclick = async () => {
+  try { const f = new File([await blobDe(lupaUrl)], "nexus.jpg", { type: "image/jpeg" });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else avisoLupa("Compartilhar não funciona neste navegador"); }
+  catch (e) { if (e && e.name !== "AbortError") avisoLupa("Não deu pra compartilhar"); }
+};
+$("lupaCopi").onclick = async () => {
+  try { await navigator.clipboard.write([new ClipboardItem({ "image/png": await comoPng(lupaUrl) })]); avisoLupa("Imagem copiada"); }
+  catch (e) { avisoLupa("Não deu pra copiar"); }
+};
+$("lupaSalv").onclick = async () => {
+  try { const u = URL.createObjectURL(await blobDe(lupaUrl)), a = document.createElement("a"); a.href = u; a.download = "nexus-imagem.jpg"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); avisoLupa("Salvando..."); }
+  catch (e) { avisoLupa("Não deu pra salvar"); }
+};
+// Zoom com dois dedos e arrastar (só transform: roda na GPU, sem recalcular a página)
+let zE = 1, zX = 0, zY = 0, moveu = false, zIni = null;
+const ptrs = new Map();
+function aplicarZoom(anim) { const z = $("lupaZoom"); z.style.transition = anim ? "transform .2s ease-out" : "none"; z.style.transform = "translate(" + zX + "px," + zY + "px) scale(" + zE + ")"; }
+function resetZoom() { zE = 1; zX = zY = 0; ptrs.clear(); aplicarZoom(false); }
+function limitarZoom() {
+  const im = $("lupaImg"), mx = Math.max(0, (im.offsetWidth * zE - innerWidth) / 2), my = Math.max(0, (im.offsetHeight * zE - innerHeight) / 2);
+  zX = Math.max(-mx, Math.min(mx, zX)); zY = Math.max(-my, Math.min(my, zY));
+}
+function estadoZoom() {
+  const a = Array.from(ptrs.values()), c = a.length > 1 ? { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 } : a[0] || { x: 0, y: 0 };
+  return { e: zE, x: zX, y: zY, cx: c.x, cy: c.y, d: a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0 };
+}
+const lp = $("lupa");
+lp.addEventListener("pointerdown", (e) => {
+  if (e.target.closest(".lupaAcoes, #lupaX")) return;
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  moveu = ptrs.size > 1; zIni = estadoZoom();
+});
+lp.addEventListener("pointermove", (e) => {
+  if (!ptrs.has(e.pointerId) || !zIni) return;
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const s = estadoZoom();
+  if (ptrs.size > 1 && zIni.d) {
+    zE = Math.max(1, Math.min(6, zIni.e * s.d / zIni.d));
+    const r = zE / zIni.e;   // mantém o ponto entre os dedos no lugar
+    zX = s.cx - innerWidth / 2 - (zIni.cx - innerWidth / 2 - zIni.x) * r; zY = s.cy - innerHeight / 2 - (zIni.cy - innerHeight / 2 - zIni.y) * r;
+    moveu = true; aplicarZoom(false);
+  } else if (ptrs.size === 1 && zE > 1) {
+    zX = zIni.x + s.cx - zIni.cx; zY = zIni.y + s.cy - zIni.cy;
+    if (Math.hypot(s.cx - zIni.cx, s.cy - zIni.cy) > 8) moveu = true;
+    limitarZoom(); aplicarZoom(false);
+  } else if (Math.hypot(s.cx - zIni.cx, s.cy - zIni.cy) > 8) moveu = true;
+});
+const soltou = (e) => {
+  ptrs.delete(e.pointerId); zIni = estadoZoom();
+  if (!ptrs.size) { if (zE < 1.05) { zE = 1; zX = zY = 0; } limitarZoom(); aplicarZoom(true); }
+};
+lp.addEventListener("pointerup", soltou); lp.addEventListener("pointercancel", soltou);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharLupa(); });
+chat.addEventListener("click", (e) => {
+  const im = e.target.closest(".fotos img"); if (!im) return;
+  if (alvoMenu || Date.now() - ultimoMenuTs < 700) return;   // soltar o dedo depois de segurar não abre a imagem
+  abrirLupa(im._full || im.src, im);
+});
+
+const XSVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+function desenharBandeja() {
+  const b = $("bandeja"); b.replaceChildren();
+  anexos.forEach((a, i) => {
+    const d = document.createElement("div"); d.className = "mini" + (a.carregando ? " carrega" : "");
+    if (a.mini) { const im = document.createElement("img"); im.src = a.mini; im.alt = "Imagem anexada " + (i + 1); d.appendChild(im); }
+    const x = document.createElement("button"); x.type = "button"; x.className = "miniX"; x.setAttribute("aria-label", "Remover imagem"); x.innerHTML = XSVG;
+    x.onclick = () => { const k = anexos.indexOf(a); if (k >= 0) anexos.splice(k, 1); desenharBandeja(); };
+    d.appendChild(x); b.appendChild(d);
+  });
+  colados.forEach((t, i) => {
+    const d = document.createElement("div"); d.className = "chipTxt";
+    d.innerHTML = '<span class="tag">TXT</span><b>Conteúdo colado</b><small>' + linhasDe(t) + ' linhas</small>';
+    const x = document.createElement("button"); x.type = "button"; x.className = "miniX"; x.setAttribute("aria-label", "Remover texto colado"); x.innerHTML = XSVG;
+    x.onclick = () => { colados.splice(i, 1); desenharBandeja(); };
+    d.appendChild(x); b.appendChild(d);
+  });
+  b.classList.toggle("tem", anexos.length > 0 || colados.length > 0);
+  $("anexar").disabled = anexos.length >= MAX_IMGS;
+  atualizarBotao();
+}
+$("anexar").onclick = () => { if (anexos.length < MAX_IMGS) $("arq").click(); };
+async function adicionarImagens(lista) {
+  const todos = lista.filter(f => (f.type || "").startsWith("image/"));
+  const livres = MAX_IMGS - anexos.length;
+  if (todos.length > livres) statusEl.textContent = "Máximo de " + MAX_IMGS + " imagens por mensagem.";
+  for (const f of todos.slice(0, livres)) {
+    const a = { carregando: true }; anexos.push(a); processando++; desenharBandeja();
+    try {
+      const n = contagemHoje() + anexos.filter(x => x !== a && x.nova).length;
+      const r = await comprimirImagem(f, n);
+      if (nivelDe(n) >= 2) statusEl.textContent = "Já são " + n + " imagens hoje: as próximas vão mais comprimidas.";
+      if (anexos.includes(a)) Object.assign(a, r, { carregando: false, nova: true });
+    } catch (e) {
+      const k = anexos.indexOf(a); if (k >= 0) anexos.splice(k, 1);
+      statusEl.textContent = "Não consegui abrir essa imagem.";
+    } finally { processando--; desenharBandeja(); }
+  }
+}
+$("arq").onchange = () => { const l = Array.from($("arq").files || []); $("arq").value = ""; adicionarImagens(l); };
+document.addEventListener("paste", (e) => {
+  const cd = e.clipboardData; if (!cd || ocupado) return;
+  const fs = Array.from(cd.items || []).filter(i => i.kind === "file" && i.type.startsWith("image/")).map(i => i.getAsFile()).filter(Boolean);
+  if (fs.length) { e.preventDefault(); adicionarImagens(fs); return; }
+  if (e.target !== texto) return;
+  const t = cd.getData("text/plain");
+  if (!ehColadoGrande(t)) return;   // texto curto cola normal
+  e.preventDefault(); anexarColado(t);
+});
+// Colar por outros caminhos (teclado do celular, "colar" do Gboard): detecta uma inserção grande no campo.
+texto.addEventListener("input", () => {
+  const v = texto.value, pos = texto.selectionStart, delta = v.length - prevVal.length;
+  if (ocupado || delta < 300 || pos < delta || v.slice(0, pos - delta) + v.slice(pos) !== prevVal) return;
+  const seg = v.slice(pos - delta, pos);
+  if (!ehColadoGrande(seg)) return;
+  texto.value = prevVal; texto.setSelectionRange(pos - delta, pos - delta);
+  anexarColado(seg);
+}, true);
+
+// ---------- Menu da conversa (3 pontos) e ditado por voz ----------
+let convMenu = null;
+function fecharMenuConv() { $("menuConv").classList.remove("aberta"); convMenu = null; }
+function abrirMenuConv(c, ancora) {
+  if (convMenu === c) { fecharMenuConv(); return; }
+  convMenu = c; const m = $("menuConv"); m.replaceChildren();
+  const it = (txt, fn, cls) => { const b = document.createElement("button"); b.type = "button"; b.textContent = txt; if (cls) b.className = cls; b.onclick = (e) => { e.stopPropagation(); fecharMenuConv(); fn(); }; m.appendChild(b); };
+  it(c.fixada ? "Desafixar" : "Fixar", () => { if (c.fixada) delete c.fixada; else c.fixada = true; gravar(); desenharLista(); });
+  it("Mudar o nome", () => { renomeando = c.id; desenharLista(); });
+  m.appendChild(document.createElement("hr"));
+  it("Apagar", () => confirmarApagar(c), "perigo");
+  m.classList.add("aberta");
+  const r = ancora.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
+  let top = r.bottom + 4; if (top + mh > innerHeight - 8) top = Math.max(8, r.top - mh - 4);
+  m.style.top = top + "px"; m.style.left = Math.max(8, Math.min(innerWidth - mw - 8, r.right - mw)) + "px";
+}
+document.addEventListener("pointerdown", (e) => { if (convMenu && !$("menuConv").contains(e.target) && !e.target.closest(".conv .del")) fecharMenuConv(); }, true);
+$("lista").addEventListener("scroll", fecharMenuConv, { passive: true });
+let dlgConv = null;
+let dlgTempo = 0;
+function confirmarApagar(c) { clearTimeout(dlgTempo); dlgConv = c; $("dlg").classList.remove("saindo"); $("dlg").classList.add("aberto"); $("dlgNao").focus(); }
+function fecharDlg() {
+  const d = $("dlg"); dlgConv = null;
+  if (!d.classList.contains("aberto") || d.classList.contains("saindo")) return;
+  d.classList.add("saindo"); dlgTempo = setTimeout(() => d.classList.remove("aberto", "saindo"), 190);
+}
+$("dlgNao").onclick = fecharDlg;
+$("dlg").onclick = (e) => { if (e.target === $("dlg")) fecharDlg(); };
+$("dlgSim").onclick = () => {
+  const c = dlgConv; fecharDlg(); if (!c) return;
+  const apagar = () => { conversas = conversas.filter(y => y.id !== c.id); gravar(); if (c.id === conversaId) nova(); else desenharLista(); };
+  const row = Array.from($("lista").children).find(x => x.dataset && x.dataset.id === c.id);
+  if (!row) { apagar(); return; }
+  row.style.maxHeight = row.offsetHeight + "px"; void row.offsetWidth; row.classList.add("some");   // a linha desliza e encolhe antes de sumir
+  setTimeout(apagar, 320);
+};
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { fecharMenuConv(); fecharDlg(); } });
+
+const RecFala = window.SpeechRecognition || window.webkitSpeechRecognition;
+const VOZ_ESPERA = 10000;   // se o navegador não começar a ouvir nesse tempo (pedido de permissão ignorado, etc.), desiste
+let rec = null, timerVoz = 0;
+// Solta o microfone de qualquer jeito e volta o botão ao normal.
+function limparVoz(msg) {
+  clearTimeout(timerVoz);
+  const r = rec; rec = null; $("mic").classList.remove("ouvindo");
+  if (r) { r.onstart = r.onresult = r.onerror = r.onend = null; try { r.abort(); } catch (e) {} }
+  if (msg !== undefined) statusEl.textContent = msg;
+}
+function pararVoz() {
+  if (!rec) return;
+  const r = rec; try { r.stop(); } catch (e) {}
+  setTimeout(() => { if (rec === r) limparVoz(""); }, 1500);   // se o stop não responder, força
+}
+async function falar() {
+  if (rec) { pararVoz(); return; }
+  try { const st = await navigator.permissions.query({ name: "microphone" }); if (st.state === "denied") { statusEl.textContent = "Microfone bloqueado: toque no cadeado da barra de endereço e permita."; return; } } catch (e) {}
+  if (rec) return;
+  const base = texto.value, r = new RecFala(); rec = r;
+  r.lang = "pt-BR"; r.interimResults = true; r.continuous = false;
+  $("mic").classList.add("ouvindo"); statusEl.textContent = "Ouvindo...";
+  timerVoz = setTimeout(() => { if (rec === r) limparVoz("Não consegui acessar o microfone."); }, VOZ_ESPERA);
+  r.onstart = () => clearTimeout(timerVoz);
+  r.onresult = (e) => { let t = ""; for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; texto.value = base + (base && t && !/\s$/.test(base) ? " " : "") + t; ajustarAltura(); atualizarBotao(); };   // (ajustarAltura já atualiza prevVal)
+  r.onerror = (e) => limparVoz((e.error === "not-allowed" || e.error === "service-not-allowed") ? "O navegador não deixou usar o microfone." : e.error === "no-speech" ? "Não ouvi nada." : e.error === "aborted" ? "" : "Erro no microfone (" + e.error + ").");
+  r.onend = () => limparVoz(statusEl.textContent === "Ouvindo..." ? "" : undefined);
+  try { r.start(); } catch (e) { limparVoz(""); }
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) limparVoz(""); });
+addEventListener("pagehide", () => limparVoz());
+if (RecFala) $("mic").onclick = falar; else $("mic").hidden = true;
+
+// ---------- Texto colado grande (cartão TXT) ----------
+const LIM_COLADO_CHARS = 1200, LIM_COLADO_LINHAS = 15, MAX_COLADOS = 4, MAX_CHARS_COLADOS = 150000;
+function linhasDe(t) { return t.split("\n").length; }
+function ehColadoGrande(t) { return t.length >= LIM_COLADO_CHARS || (t.length >= 300 && linhasDe(t) >= LIM_COLADO_LINHAS); }
+function anexarColado(t) {
+  if (colados.length >= MAX_COLADOS || colados.reduce((s, c) => s + c.length, 0) + t.length > MAX_CHARS_COLADOS) { statusEl.textContent = "Texto grande demais pra anexar (limite de 150 mil caracteres no total)."; return; }
+  colados.push(t); desenharBandeja();
+}
+// o conteúdo da mensagem = texto digitado + blocos colados, separados por linha em branco; cl guarda o tamanho de cada bloco
+function colsDe(m) { if (!m.cl) return []; let pos = m.txt ? m.txt.length + 2 : 0; return m.cl.map(n => { const s = m.content.slice(pos, pos + n); pos += n + 2; return s; }); }
+function chipBolha(t) {
+  const c = document.createElement("div"); c.className = "colado";
+  c.innerHTML = '<span class="tag">TXT</span><b>Conteúdo colado</b><small>' + linhasDe(t) + ' linhas · ' + t.length.toLocaleString("pt-BR") + ' caracteres</small><pre></pre>';
+  c._t = t; return c;
+}
+chat.addEventListener("click", (e) => {
+  const c = e.target.closest(".colado"); if (!c) return;
+  if (alvoMenu || Date.now() - ultimoMenuTs < 700) return;
+  const pre = c.querySelector("pre");
+  if (!pre.textContent) pre.textContent = c._t.length > 20000 ? c._t.slice(0, 20000) + "\n[... mostrando só os primeiros 20 mil caracteres]" : c._t;
+  c.classList.toggle("aberto");
+});
+
+// ---------- Ouvir a resposta ----------
+const ICO_OUVIR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11"/></svg>';
+const ICO_PARAR_LEITURA = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/></svg>';
+let lendoBtn = null, leituraId = 0;
+function textoFalado(t) {
+  return t.replace(/```[\s\S]*?```/g, " (bloco de código). ").replace(/`([^`]*)`/g, "$1").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, "link").replace(/^[#>\-*\s]+/gm, "").replace(/[*_~|]/g, "").replace(/[ \t]+\n/g, "\n").trim();
+}
+function pararLeitura() {
+  leituraId++;
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+  if (lendoBtn) { lendoBtn.innerHTML = ICO_OUVIR; lendoBtn.classList.remove("lendo"); lendoBtn = null; }
+}
+function lerEmVoz(t, btn) {
+  if (lendoBtn === btn) { pararLeitura(); return; }
+  pararLeitura();
+  const s = textoFalado(t); if (!s) return;
+  const pt = (s.match(/\b(que|de|para|com|uma|os|as|isso|não|você)\b/gi) || []).length, en = (s.match(/\b(the|and|is|to|of|you|that|with|for)\b/gi) || []).length;
+  const lang = en > pt ? "en-US" : "pt-BR", meu = leituraId;
+  let voz = null; try { voz = speechSynthesis.getVoices().find(v => v.lang.replace("_", "-") === lang) || null; } catch (e) {}
+  const partes = []; let cur = "";   // frases curtas: o Chrome do Android engasga com textos longos de uma vez
+  s.split(/(?<=[.!?:;\n])\s+/).forEach(f => { if (cur && (cur + " " + f).length > 190) { partes.push(cur); cur = f; } else cur = cur ? cur + " " + f : f; });
+  if (cur) partes.push(cur);
+  lendoBtn = btn; btn.innerHTML = ICO_PARAR_LEITURA; btn.classList.add("lendo");
+  partes.forEach((p, i) => {
+    const u = new SpeechSynthesisUtterance(p); u.lang = lang; if (voz) u.voice = voz;
+    if (i === partes.length - 1) { u.onend = u.onerror = () => { if (leituraId === meu) pararLeitura(); }; }
+    speechSynthesis.speak(u);
+  });
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) pararLeitura(); });
+addEventListener("pagehide", pararLeitura);
+
+// ---------- Instalar como app ----------
+let promptInst = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); promptInst = e; $("instalar").hidden = false; });
+addEventListener("appinstalled", () => { promptInst = null; $("instalar").hidden = true; });
+$("instalar").onclick = async () => { if (!promptInst) return; promptInst.prompt(); try { await promptInst.userChoice; } catch (e) {} promptInst = null; $("instalar").hidden = true; };
+// PWA em arquivo único: ícones e manifest são gerados aqui, sem arquivos externos.
+(function () {
+  try {
+    const icone = (n) => {
+      const t = document.createElement("canvas"); t.width = t.height = n; const g = t.getContext("2d");
+      g.fillStyle = "#000"; g.fillRect(0, 0, n, n); g.globalCompositeOperation = "screen";
+      [[.5, .36, "#5f9bff"], [.38, .58, "#9b6bff"], [.62, .58, "#ff6fb4"]].forEach(([x, y, c]) => { g.fillStyle = c; g.beginPath(); g.arc(n * x, n * y, n * .2, 0, 7); g.fill(); });
+      return t.toDataURL("image/png");
+    };
+    const i192 = icone(192), i512 = icone(512), base = location.href.split("#")[0];
+    $("lkIcone").href = i192;
+    const m = { name: "Nexus", short_name: "Nexus", start_url: base, scope: base.replace(/[^/]*$/, ""), display: "standalone", background_color: "#000000", theme_color: "#000000", lang: "pt-BR",
+      icons: [{ src: i192, sizes: "192x192", type: "image/png" }, { src: i512, sizes: "512x512", type: "image/png" }, { src: i512, sizes: "512x512", type: "image/png", purpose: "maskable" }] };
+    $("lkManifest").href = "data:application/manifest+json," + encodeURIComponent(JSON.stringify(m));
+  } catch (e) {}
+})();
+
+addEventListener("resize", ajustarAltura);
+ajustarAltura();
+atualizarContexto();
+setTimeout(() => document.body.classList.add("pronto"), 3600);  // liga o blur depois que a entrada terminou
+</script>
+</body>
+</html>
